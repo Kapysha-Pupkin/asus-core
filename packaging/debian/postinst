@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+# No package-time password prompts of our own. DKMS uses Ubuntu's signing policy.
+if [ "$(cat /sys/class/dmi/id/board_name 2>/dev/null || :)" = UX3405CA ]; then
+    /usr/bin/python3 -I -B /usr/lib/ayuz/hardware.py configure ||
+        echo 'Ayuz: проверьте заголовки ядра и dkms status для индикатора Fn + F10.' >&2
+    if [ -d /run/systemd/system ] && ! systemd-detect-virt --chroot --quiet; then
+        systemctl daemon-reload
+        udevadm control --reload || :
+        # Apply the access rules on reboot. Never retrigger input while in use.
+        deb-systemd-invoke start ayuz-f10.service ||
+            echo 'Ayuz: для F10 проверьте Secure Boot и подтверждение MOK при перезагрузке.' >&2
+        if [ ! -e /etc/systemd/system/asusd.service ] && [ ! -e /usr/lib/systemd/system/asusd.service ]; then
+            deb-systemd-invoke start ayuz-asusd.service ||
+                echo 'Ayuz: check journalctl -u ayuz-asusd.service' >&2
+        fi
+    fi
+fi
+# /run is cleared on boot. Do not mark offline images or chroots.
+if [ -d /run/systemd/system ] && ! systemd-detect-virt --chroot --quiet; then
+    touch /run/ayuz-reboot-required
+fi
+# A missing per-user entry meant "Off" through ca38. Only set a default on a fresh install.
+login=/etc/xdg/autostart/de.guido.ayuz.desktop
+if [ -z "${2:-}" ] && [ ! -e "$login" ] && [ ! -L "$login" ]; then
+    mkdir -p /etc/xdg/autostart
+    ln -s /usr/share/ayuz/ayuz-login.desktop "$login"
+fi

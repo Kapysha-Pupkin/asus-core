@@ -1,0 +1,9 @@
+# Apply seat ACLs only to the UX3405CA devices used by Ayuz.
+ACTION=="remove", GOTO="ayuz_end"
+ATTR{[dmi/id]board_name}!="UX3405CA", GOTO="ayuz_end"
+ATTR{[dmi/id]product_name}!="ASUS Zenbook 14 UX3405CA_UX3405CA", GOTO="ayuz_end"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="ASUF1415:* 2808:0224 Touchpad", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Asus WMI hotkeys", TAG+="uaccess"
+SUBSYSTEM=="misc", KERNEL=="uinput", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", TEST=="device/i2c-ASUF1415:00/name", TAG+="uaccess"
+LABEL="ayuz_end"

@@ -1,0 +1,7 @@
+{
+  "uuid": "ayuz-oled@zenbook.local",
+  "name": "ASUS Core Hotkeys",
+  "description": "Zenbook Fn+F7, Fn+F8, microphone slider and localized microphone notifications for ASUS Core.",
+  "shell-version": ["50"],
+  "version": 11
+}

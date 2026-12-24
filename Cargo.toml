@@ -1,0 +1,99 @@
+[package]
+name = "ayuz"
+version = "1.1.12"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Kapysha-Pupkin/asus-core"
+description = "ASUS Core for Ubuntu - unofficial ASUS laptop control center"
+authors = ["Guido Philipp", "Kapysha-Pupkin"]
+
+[dependencies]
+relm4 = { version = "0.10", features = ["libadwaita"] }
+libadwaita = { version = "0.8", features = ["v1_8"] }
+gtk4 = { version = "0.10", features = ["v4_14"] }
+gtk4-layer-shell = "0.6"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+futures-util = "0.3"
+ksni = "0.2"
+evdev = { version = "0.13.2", features = ["tokio"] }
+libc = "0.2"
+rust-i18n = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rog_anime = { version = "1", default-features = false }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
+
+[package.metadata.deb]
+section = "utils"
+maintainer = "Kapysha-Pupkin"
+maintainer-scripts = "packaging/debian"
+extended-description = "Ubuntu GNOME build for ASUS Zenbook 14 UX3405CA. Includes asusctl, asusd, NumberPad, GNOME extensions and a model-specific DKMS driver for the Fn+F10 indicator."
+depends = "$auto, libglib2.0-bin, gjs, python3 (>= 3.13), python3-gi, libasound2t64, pipewire-bin, libspa-0.2-modules, libpipewire-0.3-modules, gnome-session-bin, gnome-settings-daemon-common, gnome-settings-daemon, gnome-shell, gnome-control-center, gnome-characters, dkms (>= 3.0), linux-headers-generic | linux-headers-generic-hwe-26.04 | linux-headers, mokutil, kmod, udev, dbus, systemd, init-system-helpers, firmware-sof-signed, pkexec, wireplumber, pipewire-pulse, pulseaudio-utils, brightnessctl, playerctl, easyeffects, procps, alsa-utils"
+assets = [
+    ["target/ayuz-bundle/asusd-config.rs", "usr/share/doc/ayuz/asusd-config.rs", "644"],
+    ["target/ayuz-bundle/asusd", "usr/lib/ayuz/asusd", "755"],
+    ["target/ayuz-bundle/asusctl", "usr/lib/ayuz/asusctl", "755"],
+    ["target/ayuz-bundle/MPL-2.0", "usr/share/doc/ayuz/asusctl.LICENSE", "644"],
+    ["target/ayuz-bundle/aura_support.ron", "usr/share/ayuz/asusd/aura_support.ron", "644"],
+    ["packaging/ubuntu/ASUS-SOURCE", "usr/share/doc/ayuz/ASUS-SOURCE", "644"],
+    ["packaging/ubuntu/ayuz-asusd.service", "usr/lib/systemd/system/ayuz-asusd.service", "644"],
+    ["packaging/ubuntu/ayuz-asusd.conf", "usr/share/dbus-1/system.d/ayuz-asusd.conf", "644"],
+    ["packaging/ubuntu/ayuz-f10.service", "usr/lib/systemd/system/ayuz-f10.service", "644"],
+    ["packaging/ubuntu/ayuz-hardware-generator", "usr/lib/systemd/system-generators/ayuz-hardware-generator", "755"],
+    ["packaging/ubuntu/hardware.py", "usr/lib/ayuz/hardware.py", "755"],
+    ["packaging/udev/71-ayuz-zenbook.rules", "usr/lib/udev/rules.d/71-ayuz-zenbook.rules", "644"],
+    ["packaging/f10-led/ayuz_f10.c", "usr/src/ayuz-f10-1.0/ayuz_f10.c", "644"],
+    ["packaging/f10-led/dkms.conf", "usr/src/ayuz-f10-1.0/dkms.conf", "644"],
+    ["packaging/f10-led/Makefile", "usr/src/ayuz-f10-1.0/Makefile", "644"],
+    ["target/ayuz-bundle/Ayuz-F10.der", "usr/lib/ayuz/f10/Ayuz-F10.der", "644"],
+    ["packaging/gnome/**/*", "usr/share/gnome-shell/extensions/", "644"],
+    ["assets/osd/*.svg", "usr/share/ayuz/osd/", "644"],
+    ["packaging/preferences.js", "usr/share/ayuz/preferences.js", "644"],
+    ["packaging/beam.py", "usr/share/ayuz/beam.py", "644"],
+    ["packaging/ayuz-sleep.py", "usr/lib/ayuz/ayuz-sleep.py", "755"],
+    ["packaging/90-ayuz-sleep.conf", "usr/lib/ayuz/90-ayuz-sleep.conf", "644"],
+    ["packaging/ayuz-sleep-generator", "usr/lib/systemd/system-generators/ayuz-sleep-generator", "755"],
+    ["packaging/zenbook.py", "usr/share/ayuz/zenbook.py", "644"],
+    ["packaging/voice.conf", "usr/share/ayuz/voice.conf", "644"],
+    ["packaging/zenbook-oled/metadata.json", "usr/share/gnome-shell/extensions/ayuz-oled@zenbook.local/metadata.json", "644"],
+    ["packaging/zenbook-oled/extension.js", "usr/share/gnome-shell/extensions/ayuz-oled@zenbook.local/extension.js", "644"],
+    ["target/release/ayuz", "usr/bin/ayuz", "755"],
+    ["packaging/de.guido.ayuz.desktop", "usr/share/applications/", "644"],
+    ["packaging/ayuz-login.desktop", "usr/share/ayuz/ayuz-login.desktop", "644"],
+    ["packaging/de.guido.ayuz.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["assets/trayicon.png", "usr/share/icons/hicolor/128x128/apps/de.guido.ayuz.png", "644"],
+    ["assets/anime/**/*.gif", "usr/share/ayuz/anime/", "644"],
+    ["packaging/udev/99-ayuz-numberpad.rules", "usr/lib/udev/rules.d/99-ayuz-numberpad.rules", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/ayuz", dest = "/usr/bin/ayuz", mode = "755" },
+    { source = "packaging/de.guido.ayuz.desktop", dest = "/usr/share/applications/de.guido.ayuz.desktop", mode = "644" },
+    { source = "packaging/de.guido.ayuz.metainfo.xml", dest = "/usr/share/metainfo/de.guido.ayuz.metainfo.xml", mode = "644" },
+    { source = "assets/trayicon.png", dest = "/usr/share/icons/hicolor/128x128/apps/de.guido.ayuz.png", mode = "644" },
+    { source = "assets/anime/**/*.gif", dest = "/usr/share/ayuz/anime/", mode = "644" },
+    { source = "packaging/udev/99-ayuz-numberpad.rules", dest = "/usr/lib/udev/rules.d/99-ayuz-numberpad.rules", mode = "644" }
+]
+
+[package.metadata.appimage]
+auto_link = true
+auto_link_exclude_list = [
+    "libc.so*",
+    "libdl.so*",
+    "libpthread.so*",
+    "libm.so*",
+    "libgcc_s.so*",
+]
+icon = "assets/trayicon.png"
+desktop_entry = "packaging/ayuz-appimage.desktop"
+assets = ["packaging/appimage/usr", "assets/anime"]

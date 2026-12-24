@@ -1,0 +1,365 @@
+// soft-brightness-plus - Control the display's brightness via an alpha channel.
+// Copyright (C) 2019-2022 Philippe Troin (F-i-f on Github)
+// Copyright (C) 2023-2026 Joel Kitching (jkitching on Github)
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import {tr} from './lang.js';
+const _ = tr;
+import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
+import GObject from 'gi://GObject';
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
+
+
+import * as Utils from './utils.js';
+
+export default class SoftBrightnessPreferences {
+    fillPreferencesWindow(window, settings) {
+        window.add(new PreferencesPage(settings));
+    }
+}
+
+const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.PreferencesPage {
+    constructor(settings) {
+        super();
+
+        this._settings = settings;
+        {
+            const group = new Adw.PreferencesGroup();
+
+            this.enabled_control = new Adw.SwitchRow({
+                title: _('Control overlay brightness independently'),
+                subtitle: _('Adjust dimming independently of the display backlight.'),
+            });
+            // Inverted binding: when switch is ON, use-backlight is false
+            this._settings.bind('use-backlight', this.enabled_control, 'active', Gio.SettingsBindFlags.INVERT_BOOLEAN);
+            group.add(this.enabled_control);
+            const dim = new Adw.ActionRow({title: _('Screen dimming')});
+            const scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1);
+            scale.set_size_request(155, -1);
+            scale.set_valign(Gtk.Align.CENTER);
+            const value = new Gtk.Label({width_chars: 6});
+            dim.add_suffix(scale);
+            dim.add_suffix(value);
+            group.add(dim);
+            let syncing = false;
+            const sync = () => {
+                syncing = true;
+                const max = 100 * (1 - settings.get_double('min-brightness'));
+                const independent = !settings.get_boolean('use-backlight');
+                scale.set_range(0, max);
+                scale.set_value(100 * (1 - settings.get_double('current-brightness')));
+                value.label = Math.round(scale.get_value()) + ' %';
+                scale.sensitive = independent && max > 0;
+                dim.subtitle = independent ? _('No dimming at 0%.') : _('Requires independent dimming control.');
+                syncing = false;
+            };
+            for (const key of ['min-brightness', 'current-brightness', 'use-backlight']) {
+                const signal = settings.connect('changed::' + key, sync);
+                dim.connect('destroy', () => settings.disconnect(signal));
+            }
+            scale.connect('value-changed', () => {
+                if (!syncing && scale.sensitive)
+                    settings.set_double('current-brightness', 1 - scale.get_value() / 100);
+            });
+            sync();
+            const quick = new Adw.SwitchRow({
+                title: _('Show dimming in Quick Settings'),
+                subtitle: _('Requires independent dimming control.'),
+            });
+            this._settings.bind('show-quick-slider', quick, 'active', Gio.SettingsBindFlags.DEFAULT);
+            this.enabled_control.bind_property('active', quick, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
+            group.add(quick);
+
+            const monitorsModel = new Gtk.StringList();
+            monitorsModel.append(_('All'));
+            monitorsModel.append(_('Built-in'));
+            monitorsModel.append(_('External'));
+            this.monitors_control = new Adw.ComboRow({
+                title: _('Monitor(s)'),
+                subtitle: this._getDescription('monitors'),
+                model: monitorsModel,
+            });
+            this.monitors_control.connect('notify::selected', () => {
+                this._settings.set_enum('monitors', this.monitors_control.selected);
+            });
+            this._settings.connect('changed::monitors', () => {
+                this.monitors_control.set_selected(this._settings.get_enum('monitors'));
+            });
+            group.add(this.monitors_control);
+
+            this.builtinMonitorControl = new Adw.ComboRow({
+                title: _('Built-in monitor'),
+                subtitle: this._getDescription('builtin-monitor'),
+            });
+            Utils.newDisplayConfig((function(proxy, error) {
+                if (error) {
+                    console.log('Cannot get DisplayConfig: ' + error);
+                    return;
+                }
+                this.displayConfigProxy = proxy;
+                this._bindBuiltinMonitorControl();
+                this.displayConfigProxy.connectSignal('MonitorsChanged', this._refreshMonitors.bind(this));
+                this._refreshMonitors();
+            }).bind(this));
+            group.add(this.builtinMonitorControl);
+
+            this.add(group);
+        }
+
+        {
+            const group = new Adw.PreferencesGroup({
+                title: _('Full-screen behavior'),
+                description: _('Whether full-screen windows, such as games and videos, are dimmed.'),
+            });
+            const selected = this._settings.get_enum('prevent-unredirect');
+
+            let row;
+
+            row = new Adw.ActionRow({
+                title: _('Do not enforce brightness in full-screen'),
+                subtitle: _('Full-screen windows bypass the shell, which can help if they stutter.'),
+            });
+            const option0 = new Gtk.CheckButton();
+            if (selected == 0) {
+                option0.set_active(true);
+            }
+            row.add_prefix(option0);
+            row.set_activatable_widget(option0);
+            group.add(row);
+
+            row = new Adw.ActionRow({
+                title: _('Brightness enforced in full-screen'),
+                subtitle: _('Full-screen windows stay dimmed, and tear-free, below 100% brightness.'),
+            });
+            const option1 = new Gtk.CheckButton();
+            if (selected == 1) {
+                option1.set_active(true);
+            }
+            option1.set_group(option0);
+            row.add_prefix(option1);
+            row.set_activatable_widget(option1);
+            group.add(row);
+
+            row = new Adw.ActionRow({
+                title: _('Brightness enforced in full-screen, always tear-free'),
+                subtitle: _('Full-screen windows are also kept tear-free at 100%.'),
+            });
+            const option2 = new Gtk.CheckButton();
+            if (selected == 2) {
+                option2.set_active(true);
+            }
+            option2.set_group(option0);
+            row.add_prefix(option2);
+            row.set_activatable_widget(option2);
+            group.add(row);
+
+            option0.connect('toggled', button => {
+                if (button.active && !this.processing_prevent_unredirect)
+                    this._settings.set_enum('prevent-unredirect', 0);
+            });
+            option1.connect('toggled', button => {
+                if (button.active && !this.processing_prevent_unredirect)
+                    this._settings.set_enum('prevent-unredirect', 1);
+            });
+            option2.connect('toggled', button => {
+                if (button.active && !this.processing_prevent_unredirect)
+                    this._settings.set_enum('prevent-unredirect', 2);
+            });
+            this._settings.connect('changed::prevent-unredirect', () => {
+                if (this.processing_prevent_unredirect) {
+                    return;
+                }
+                this.processing_prevent_unredirect = true;
+                const selected = this._settings.get_enum('prevent-unredirect');
+                const options = [option0, option1, option2];
+                const cur = options.splice(selected, 1)[0];
+                cur.set_active(true);
+                options.forEach((option) => option.set_active(false));
+                this.processing_prevent_unredirect = false;
+            });
+
+            this.add(group);
+        }
+
+        {
+            const group = new Adw.PreferencesGroup();
+
+            this.min_brightness_control = new Adw.SpinRow({
+                title: _('Minimum brightness (0..1)'),
+                subtitle: this._getDescription('min-brightness'),
+                digits: 2,
+                adjustment: new Gtk.Adjustment({
+                    lower: 0.0,
+                    upper: 1.0,
+                    step_increment: 0.01,
+                }),
+            });
+            this._settings.bind('min-brightness', this.min_brightness_control, 'value', Gio.SettingsBindFlags.DEFAULT);
+            group.add(this.min_brightness_control);
+
+            this.clone_mouse_control = new Adw.SwitchRow({
+                title: _('Mouse cursor brightness control'),
+                subtitle: _('Dim the cursor with the screen. Turn it off if the cursor lags or shows the wrong shape.'),
+            });
+            this._settings.bind('clone-mouse', this.clone_mouse_control, 'active', Gio.SettingsBindFlags.DEFAULT);
+            group.add(this.clone_mouse_control);
+
+            this.add(group);
+        }
+
+        {
+            const group = new Adw.PreferencesGroup({
+                title: _('Keyboard shortcuts'),
+                description: _('Adjust the overlay brightness while it is controlled independently.'),
+            });
+            this._settings.bind('use-backlight', group, 'sensitive', Gio.SettingsBindFlags.INVERT_BOOLEAN);
+            group.add(new ShortcutRow(this._settings, 'brightness-up', _('Increase brightness')));
+            group.add(new ShortcutRow(this._settings, 'brightness-down', _('Decrease brightness')));
+            this.add(group);
+        }
+
+    }
+
+    _getDescription(name) {
+        return _(this._settings.settings_schema.get_key(name).get_description());
+    }
+
+    _bindBuiltinMonitorControl() {
+        this.builtin_monitor_control_signal = this.builtinMonitorControl.connect('notify::selected', () => {
+            this._settings.set_string('builtin-monitor', this.builtinMonitorControl.selected_item.string);
+        });
+        this.builtin_monitor_settings_signal = this._settings.connect('changed::builtin-monitor', () => {
+            this._refreshMonitors();
+        });
+    }
+
+    _unbindBuiltinMonitorControl() {
+        this.builtinMonitorControl.disconnect(this.builtin_monitor_control_signal);
+        this._settings.disconnect(this.builtin_monitor_settings_signal);
+    }
+
+    _refreshMonitors() {
+        Utils.getMonitorConfig(this.displayConfigProxy, (result, error) => {
+            if (error) {
+                console.log('Cannot get DisplayConfig: ' + error);
+                return;
+            }
+            const builtinMonitorName = this._settings.get_string('builtin-monitor');
+            const builtinMonitorModel = new Gtk.StringList();
+            this._unbindBuiltinMonitorControl();
+            let builtinFound = false;
+            let builtinIdx = 0;
+            for (let i = 0; i < result.length; i++) {
+                const displayName = result[i][0];
+                if (displayName == builtinMonitorName) {
+                    builtinFound = true;
+                    builtinIdx = i;
+                }
+                builtinMonitorModel.append(displayName);
+            }
+            if (!builtinFound && builtinMonitorName != '') {
+                builtinMonitorModel.append(builtinMonitorName);
+                builtinIdx = result.length;
+            }
+            this.builtinMonitorControl.set_model(builtinMonitorModel);
+            this.builtinMonitorControl.set_selected(builtinIdx);
+            this._bindBuiltinMonitorControl();
+        });
+    }
+});
+
+// Shows the shortcut stored in a string-array key; activating the row records
+// a new one.
+const ShortcutRow = GObject.registerClass(class ShortcutRow extends Adw.ActionRow {
+    constructor(settings, key, title) {
+        super({title, activatable: true});
+        this._settings = settings;
+        this._key = key;
+
+        const label = new Gtk.Button({valign: Gtk.Align.CENTER});
+        label.connect('clicked', () => this._record());
+        const reset = new Gtk.Button({
+            icon_name: 'edit-undo-symbolic',
+            tooltip_text: _('Reset'),
+            valign: Gtk.Align.CENTER,
+        });
+
+        reset.connect('clicked', () => settings.reset(key));
+        this.add_suffix(label);
+        this.add_suffix(reset);
+
+        const sync = () => {
+            const value = settings.get_strv(key)[0] ?? '';
+            const [ok, code, mods] = Gtk.accelerator_parse(value);
+            label.label = ok && code ? Gtk.accelerator_get_label(code, mods)
+                .replace(/(?:XF86)?MonBrightnessUp/g, _('Brightness up'))
+                .replace(/(?:XF86)?MonBrightnessDown/g, _('Brightness down'))
+                .replace(/\+/g, ' + ') : _('Disabled');
+
+        };
+        const changedId = settings.connect(`changed::${key}`, sync);
+        this.connect('destroy', () => settings.disconnect(changedId));
+        sync();
+
+        this.connect('activated', () => this._record());
+    }
+
+    _record() {
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
+        box.append(new Adw.HeaderBar());
+        box.append(new Adw.StatusPage({
+            title: _('Press a key combination'),
+            description: _('Backspace disables the shortcut; Escape cancels.'),
+            icon_name: 'preferences-desktop-keyboard-shortcuts-symbolic',
+            vexpand: true,
+        }));
+        const dialog = new Adw.Window({
+            title: this.title,
+            modal: true,
+            transient_for: this.get_root(),
+            default_width: 440,
+            content: box,
+        });
+
+        const controller = new Gtk.EventControllerKey({
+            propagation_phase: Gtk.PropagationPhase.CAPTURE,
+        });
+        controller.connect('key-pressed', (_controller, keyval, _keycode, state) => {
+            const mods = state & Gtk.accelerator_get_default_mod_mask();
+            keyval = Gdk.keyval_to_lower(keyval);
+            if (!mods && keyval === Gdk.KEY_Escape) {
+                dialog.close();
+            } else if (!mods && keyval === Gdk.KEY_BackSpace) {
+                this._settings.set_strv(this._key, []);
+                dialog.close();
+            } else if (Gtk.accelerator_valid(keyval, mods) && (mods || isStandaloneKey(keyval))) {
+                // Without a modifier, only keys that don't type text.
+                this._settings.set_strv(this._key, [Gtk.accelerator_name(keyval, mods)]);
+                dialog.close();
+            }
+            return Gdk.EVENT_STOP;
+        });
+        dialog.add_controller(controller);
+        dialog.present();
+    }
+});
+
+// Function keys and XF86 keys (brightness, media).
+function isStandaloneKey(keyval) {
+    return (keyval >= Gdk.KEY_F1 && keyval <= Gdk.KEY_F35) ||
+        (keyval >= 0x1008ff00 && keyval <= 0x1008ffff);
+}

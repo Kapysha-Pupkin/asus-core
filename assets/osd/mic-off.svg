@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="white">
+<defs><mask id="cut"><rect width="160" height="160" fill="white"/><circle cx="126" cy="124" r="36" fill="black"/></mask></defs>
+<g opacity=".54"><g mask="url(#cut)" transform="translate(-10 0)"><rect x="56" y="7" width="48" height="96" rx="24"/>
+<path d="M39 59 V79 A41 41 0 0 0 121 79 V59 M80 121 V144 M61 144 H99" fill="none" stroke="white" stroke-width="15" stroke-linecap="round"/></g>
+<g stroke="white" stroke-width="8" fill="none"><circle cx="126" cy="124" r="25"/><path d="M108 142 L144 106"/></g></g>
+</svg>

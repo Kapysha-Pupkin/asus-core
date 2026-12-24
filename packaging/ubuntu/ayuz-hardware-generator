@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+d=/sys/class/dmi/id
+[ -r "$d/board_name" ] && [ "$(cat "$d/board_name")" = UX3405CA ] || exit 0
+[ "$(cat "$d/sys_vendor")" = "ASUSTeK COMPUTER INC." ] || exit 0
+[ "$(cat "$d/product_name")" = "ASUS Zenbook 14 UX3405CA_UX3405CA" ] || exit 0
+out="$1/multi-user.target.wants"
+mkdir -p "$out"
+for unit in ayuz-f10.service ayuz-asusd.service; do
+    ln -sf "/usr/lib/systemd/system/$unit" "$out/$unit"
+done

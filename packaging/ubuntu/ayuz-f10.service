@@ -1,0 +1,13 @@
+[Unit]
+Description=Ayuz UX3405CA microphone effects indicator
+After=systemd-modules-load.service systemd-udev-trigger.service
+ConditionPathExists=/sys/class/dmi/id/board_name
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/lib/ayuz/hardware.py load
+RemainAfterExit=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes

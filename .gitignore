@@ -1,0 +1,36 @@
+# Project-specific
+context/
+
+# Rust / Cargo
+/target
+/libs
+**/*.rs.bk
+
+# Editor: VS Code
+.vscode/
+*.code-workspace
+
+# Editor: JetBrains / RustRover
+.idea/
+
+# Editor: Vim / Neovim
+*.swp
+*.swo
+*~
+
+# OS: macOS
+.DS_Store
+
+# OS: Linux
+.Trash-*
+
+/dist/
+*.deb
+*.ko
+*.key
+*.priv
+*.pem
+.env
+__pycache__/
+*.pyc
+gschemas.compiled

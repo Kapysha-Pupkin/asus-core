@@ -1,0 +1,38 @@
+// Ayuz - Unofficial Control Center for Asus Laptops
+// Copyright (C) 2026 Guido Philipp
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see https://www.gnu.org/licenses/.
+
+pub mod widgets;
+
+pub mod animatrix;
+pub mod audio;
+pub mod aura;
+pub mod display;
+pub mod home;
+pub mod keyboard;
+pub mod system;
+pub mod touchpad;
+
+pub mod zenbook;
+
+/// Keep the upstream diagnostic groups on other models.
+pub(crate) fn show_feature(supported: bool) -> bool {
+    static ZENBOOK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    supported || !*ZENBOOK.get_or_init(crate::services::numberpad::is_ux3405ca)
+}
+
+pub mod shortcuts;
+mod idle;
+mod mic_gain;

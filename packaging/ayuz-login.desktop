@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ASUS Core
+TryExec=/usr/bin/ayuz
+Exec=/usr/bin/ayuz --hidden
+Terminal=false
+StartupNotify=false

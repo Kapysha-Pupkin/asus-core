@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ASUS Core
+Comment=Unofficial ASUS laptop control center for Ubuntu
+Exec=ayuz
+Icon=de.guido.ayuz
+Terminal=false
+StartupNotify=true
+Categories=Settings;HardwareSettings;

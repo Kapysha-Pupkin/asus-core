@@ -1,0 +1,22 @@
+{
+  "description": "Restores brightness on login and provides persistent software brightness control for external monitors.",
+  "donations": {
+    "github": "DarkPhilosophy",
+    "kofi": "darkphilosophy"
+  },
+  "gettext-domain": "brightness-restore",
+  "name": "ASUS Core Brightness Restore",
+  "settings-schema": "org.gnome.shell.extensions.brightness-restore",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
+  "url": "https://github.com/DarkPhilosophy/brightness-restore",
+  "uuid": "brightness-restore@ayuz.local",
+  "version": 2,
+  "version-name": "4"
+}

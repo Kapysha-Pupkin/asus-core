@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+if [ "$1" = purge ]; then
+    rm -f -- /etc/ayuz-deep-after-10min
+    # Purge the known asusd configuration files, never follow a directory link.
+    cfg=/etc/asusd
+    if [ -d "$cfg" ] && [ ! -L "$cfg" ]; then
+        for file in "$cfg"/asusd.ron "$cfg"/fan_curves.ron "$cfg"/anime.ron \
+                    "$cfg"/slash.ron "$cfg"/scsi.ron "$cfg"/aura.ron "$cfg"/aura_*.ron; do
+            if [ -f "$file" ] && [ ! -L "$file" ]; then
+                rm -f -- "$file"
+            fi
+        done
+        rmdir -- "$cfg" 2>/dev/null || :
+    fi
+fi
+if [ "$1" = remove ] && [ -d /run/systemd/system ] && ! systemd-detect-virt --chroot --quiet; then
+    systemctl daemon-reload || :
+    udevadm control --reload || :
+fi
+case "$1" in
+    remove|purge) rm -f -- /run/ayuz-reboot-required ;;
+esac
+# Remove only the default symlink we created, including on downgrade to an older package.
+login=/etc/xdg/autostart/de.guido.ayuz.desktop
+if [ "$(readlink "$login" 2>/dev/null || :)" = /usr/share/ayuz/ayuz-login.desktop ]; then
+    case "$1" in
+        remove|purge) rm -f -- "$login" ;;
+        upgrade) if [ ! -f /usr/share/ayuz/ayuz-login.desktop ]; then rm -f -- "$login"; fi ;;
+    esac
+fi

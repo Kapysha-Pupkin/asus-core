@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    remove|deconfigure)
+        if [ -d /run/systemd/system ] && ! systemd-detect-virt --chroot --quiet; then
+            deb-systemd-invoke stop ayuz-asusd.service ayuz-f10.service || :
+        fi
+        /usr/bin/python3 -I -B /usr/lib/ayuz/hardware.py remove
+        ;;
+    upgrade)
+        # Also clean up on downgrade to a release without the driver.
+        if dpkg --compare-versions "$2" lt '1.1.12~ux3405ca19-1'; then
+            if [ -d /run/systemd/system ] && ! systemd-detect-virt --chroot --quiet; then
+                deb-systemd-invoke stop ayuz-asusd.service ayuz-f10.service || :
+            fi
+            /usr/bin/python3 -I -B /usr/lib/ayuz/hardware.py remove
+        fi
+        ;;
+esac

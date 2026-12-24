@@ -1,0 +1,6 @@
+This package contains asusd and asusctl 6.5.0 (MPL-2.0), built from
+https://github.com/OpenGamingCollective/asusctl/tree/32dea9ab01b43c1c050ccd3d2354e67696b8590c
+The modified asusd/src/config.rs is included as asusd-config.rs (MPL-2.0).
+AC and battery defaults are Balanced. Cargo.lock is unmodified. The accompanying
+systemd unit and D-Bus policy have been adapted for a private installation.
+The daemon is used only when there is no existing asusd on the target Zenbook.

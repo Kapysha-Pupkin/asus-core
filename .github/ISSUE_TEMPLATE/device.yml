@@ -1,0 +1,37 @@
+name: Проверка ноутбука ASUS
+description: Расскажите, какие функции ASUS Core вы проверили на своей модели
+title: "[Совместимость] ASUS "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Отчёт будет виден всем. Не прикладывайте серийный номер, личные данные, историю буфера обмена или полный журнал системы.
+  - type: input
+    id: model
+    attributes:
+      label: Модель и код ноутбука
+      placeholder: ASUS Zenbook 14 UX3405CA
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Версии Ubuntu, ядра Linux и ASUS Core
+      description: Версию ядра покажет команда `uname -r`, версию пакета — `dpkg-query -W ayuz`.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Что проверили и что получилось
+      description: Указывайте только те функции, которые вы действительно проверили.
+      placeholder: |
+        NumberPad — все цифры работают, кнопка «+» вводит другой символ.
+        После сна — подсветка включается как обычно.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить проблему, если она возникла
+      description: Опишите действия, ожидаемый и фактический результат.

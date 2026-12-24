@@ -1,0 +1,19 @@
+{
+  "description": "Clipboard manager with popup interface for GNOME Shell (Wayland compatible)",
+  "donations": {
+    "kofi": "geovlunaa"
+  },
+  "name": "ASUS Core Clipboard",
+  "settings-schema": "org.gnome.shell.extensions.gclip",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
+  "url": "https://github.com/Geomoon/gclip",
+  "uuid": "gclip@ayuz.local",
+  "version": 3
+}

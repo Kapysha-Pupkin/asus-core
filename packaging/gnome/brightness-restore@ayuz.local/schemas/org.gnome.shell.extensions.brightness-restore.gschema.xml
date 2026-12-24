@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="brightness-restore">
+  <enum id="org.gnome.shell.extensions.brightness-restore.IndicatorStyle">
+    <value value="0" nick="standalone"/>
+    <value value="1" nick="quick-settings"/>
+  </enum>
+
+  <schema id="org.gnome.shell.extensions.brightness-restore" path="/org/gnome/shell/extensions/brightness-restore/">
+    <key name="last-brightness" type="d">
+      <default>-1.0</default>
+      <summary>Last saved brightness level</summary>
+      <description>The last known brightness value (0.0 to 1.0). -1.0 means unset.</description>
+    </key>
+    <key name="restore-on-startup" type="b">
+      <default>true</default>
+      <summary>Restore brightness on startup</summary>
+      <description>If true, restores the last saved brightness value on login</description>
+    </key>
+    <key name="indicator-position" type="s">
+      <default>'right'</default>
+      <summary>Indicator Position (Quick Settings)</summary>
+      <description>Position of the indicator in Quick Settings (left, right, default)</description>
+    </key>
+    <key name="interval" type="i">
+      <default>2</default>
+      <summary>Update interval</summary>
+      <description>Interval in seconds to check for brightness changes</description>
+    </key>
+
+    <key name="debug" type="b">
+      <default>false</default>
+      <summary>Debug</summary>
+      <description>Enable debug logging</description>
+    </key>
+    <key name="loglevel" type="i">
+      <default>1</default>
+      <summary>Log Level</summary>
+      <description>0=Verbose, 1=Debug, 2=Info, 3=Warn, 4=Error</description>
+    </key>
+    <key name="logtofile" type="b">
+      <default>true</default>
+      <summary>Log to File</summary>
+    </key>
+    <key name="logfilepath" type="s">
+      <default>''</default>
+      <summary>Log File Path</summary>
+    </key>
+    <key name="indicator-style" enum="org.gnome.shell.extensions.brightness-restore.IndicatorStyle">
+      <default>'quick-settings'</default>
+      <summary>Indicator Style</summary>
+      <description>Choose between Standalone Panel Button or Quick Settings Integration</description>
+    </key>
+    <key name="idle-timeout-enabled" type="b">
+      <default>false</default>
+      <summary>Enable idle screen timeout</summary>
+      <description>When enabled, screen will blank after idle period</description>
+    </key>
+    <key name="idle-timeout-seconds" type="i">
+      <default>300</default>
+      <summary>Idle timeout in seconds</summary>
+      <description>Time in seconds before screen blanks on idle (60=1min, 300=5min, 600=10min, etc)</description>
+    </key>
+    <key name="idle-timeout-action" type="s">
+      <default>'overlay'</default>
+      <summary>Idle timeout action</summary>
+      <description>Action to perform on idle: 'overlay' for black overlay, 'dbus' for D-Bus screen off</description>
+    </key>
+    <key name="screen-test-action" type="s">
+      <default>'overlay'</default>
+      <summary>Debug screen test action</summary>
+      <description>Action to use for manual debug screen testing</description>
+    </key>
+    <key name="screen-test-sequence" type="i">
+      <default>0</default>
+      <summary>Debug screen test sequence</summary>
+      <description>Increment to request a new manual screen test from the shell process</description>
+    </key>
+  </schema>
+</schemalist>
