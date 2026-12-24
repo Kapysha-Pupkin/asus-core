@@ -12,7 +12,7 @@ bash packaging/ubuntu/prepare.sh
 for dir in packaging/gnome/*; do glib-compile-schemas --strict "$dir/schemas"; done
 cargo test --locked
 cargo build --release --locked
-deb=dist/ayuz_1.1.12~ux3405ca44-1_amd64.deb
-cargo deb --no-build --deb-version '1.1.12~ux3405ca44-1' -o "$deb"
+deb=dist/asus-core_1.0.0_amd64.deb
+cargo deb --no-build --deb-version '1:1.0.0-1' -o "$deb"
 dpkg-deb --info "$deb"
 sha256sum "$deb" > "$deb.sha256"

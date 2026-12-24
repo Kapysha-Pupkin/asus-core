@@ -59,7 +59,7 @@ sha256sum -c dist/*.deb.sha256
 Закройте ASUS Core или Ayuz через трей и выполните из корня проекта
 
 ```bash
-sudo apt install ./dist/ayuz_1.1.12~ux3405ca44-1_amd64.deb
+sudo apt install ./dist/asus-core_1.0.0_amd64.deb
 ```
 
 Перезагрузите компьютер. Пакет заменяет установленный ayuz. Перед обновлением сохраните предыдущий deb для отката через `sudo apt install --allow-downgrades ./предыдущий-пакет.deb`.
