@@ -86,6 +86,67 @@ fn reboot_failed(bar: &adw::Banner) {
         "Restart your computer from the Ubuntu system menu.",
     ));
 }
+fn setup_terminal() -> Command {
+    let mut cmd = if std::path::Path::new("/usr/bin/ptyxis").exists() {
+        let mut c = Command::new("/usr/bin/ptyxis");
+        c.args(["--standalone", "--"]);
+        c
+    } else {
+        let mut c = Command::new("/usr/bin/x-terminal-emulator");
+        c.arg("-e");
+        c
+    };
+    cmd.args([
+        "/usr/bin/python3",
+        "-I",
+        "-B",
+        "/usr/lib/ayuz/hardware.py",
+        "--setup-ui",
+    ]);
+    cmd
+}
+
+fn setup_button(row: &adw::ActionRow) -> gtk::Button {
+    let setup = gtk::Button::with_label(tr("Настроить", "Set up"));
+    setup.set_valign(gtk::Align::Center);
+    setup.add_css_class("suggested-action");
+    setup.set_tooltip_text(Some(tr(
+        "Собрать драйвер в терминале и при необходимости запросить регистрацию ключа Ubuntu",
+        "Build the driver in Terminal and request Ubuntu key enrollment if needed",
+    )));
+    setup.set_sensitive(!std::path::Path::new("/sys/module/ayuz_f10").exists());
+    let weak = row.downgrade();
+    setup.connect_clicked(move |button| {
+        let button = button.clone();
+        let weak = weak.clone();
+        button.set_sensitive(false);
+        button.set_label(tr("Настройка…", "Setting up…"));
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(|| setup_terminal().status()).await;
+            button.set_label(tr("Настроить", "Set up"));
+            let loaded = std::path::Path::new("/sys/module/ayuz_f10").exists();
+            button.set_sensitive(!loaded);
+            if let Some(row) = weak.upgrade() {
+                if loaded {
+                    row.set_subtitle(tr("Драйвер загружен", "Driver loaded"));
+                } else if !matches!(result, Ok(Ok(status)) if status.success())
+                    && button.root().is_some()
+                {
+                    alert(
+                        tr("Настройка не завершена", "Setup incomplete"),
+                        tr(
+                            "Проверьте терминал или откройте инструкцию для ручной настройки.",
+                            "Check Terminal or open the guide for manual setup.",
+                        ),
+                    )
+                    .present(Some(&button));
+                }
+            }
+        });
+    });
+    setup
+}
+
 pub fn group() -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder()
         .title(tr("Обслуживание ASUS Core", "ASUS Core maintenance"))
@@ -104,11 +165,13 @@ pub fn group() -> adw::PreferencesGroup {
                 "Driver inactive. The shortcut and notifications work independently.",
             )
         });
-        b.connect_clicked(|b| {
+        let owner = row.downgrade();
+        b.connect_clicked(move |b| {
+            let Some(row) = owner.upgrade() else { return };
             let parent = b.clone();
             parent.set_sensitive(false);
             glib::spawn_future_local(async move {
-                guide(&parent, status().await, false).await;
+                guide(&parent, status().await, Some(&row)).await;
                 parent.set_sensitive(true);
             });
         });
@@ -139,6 +202,7 @@ struct Sheet {
     dialog: adw::Dialog,
     body: gtk::Box,
     submit: gtk::Button,
+    buttons: gtk::Box,
 }
 impl Sheet {
     fn new(title: &str, button: &str, height: i32) -> Self {
@@ -182,6 +246,7 @@ impl Sheet {
             dialog,
             body,
             submit,
+            buttons,
         }
     }
     fn note(&self, title: &str, text: &str) {
@@ -322,6 +387,88 @@ fn mok_guide_actions_match() {
         assert_eq!(steps[5].0, "Reboot");
     }
 }
+fn show_steps(page: &Sheet, steps_data: [(&str, &str); 6]) {
+    let steps = gtk::ListBox::new();
+    steps.set_selection_mode(gtk::SelectionMode::None);
+    steps.add_css_class("boxed-list");
+    for (index, (title, body)) in steps_data.into_iter().enumerate() {
+        let step = adw::ActionRow::builder()
+            .title(title)
+            .subtitle(body)
+            .build();
+        let number = gtk::Label::new(Some(&(index + 1).to_string()));
+        number.add_css_class("title-3");
+        number.add_css_class("accent");
+        number.set_width_chars(2);
+        step.add_prefix(&number);
+        steps.append(&step);
+    }
+    page.body.append(&steps);
+}
+
+fn dkms_steps() -> [(&'static str, &'static str); 6] {
+    let mut steps = mok_steps(false);
+    steps[2].1 = tr(
+        "Откройте View key 0. Сверьте имя и отпечаток с теми, что сохранили в Ubuntu. Нажмите Esc. Выберите Continue только при точном совпадении и отсутствии других ключей.",
+        "Open View key 0. Compare the name and fingerprint with the details saved in Ubuntu. Press Esc. Choose Continue only for a single matching key.",
+    );
+    steps
+}
+
+#[test]
+fn ubuntu_enrollment_uses_local_key() {
+    let steps = dkms_steps();
+    assert!(steps[1].1.contains("Enroll MOK"));
+    assert!(steps[2].1.contains("Esc"));
+    assert!(!steps[2].1.contains("CN=Ayuz"));
+    assert_eq!(steps[3].0, "Enroll the key(s)?");
+    assert_eq!(steps[5].0, "Reboot");
+}
+
+fn dkms_guide(page: &Sheet, sb: &str) {
+    let command = |text: &str| {
+        let line = gtk::Label::builder()
+            .label(text)
+            .selectable(true)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .xalign(0.)
+            .build();
+        line.add_css_class("monospace");
+        page.body.append(&line);
+    };
+    page.note(tr("Драйвер DKMS", "DKMS driver"),tr(
+        "Для индикатора нужен драйвер. Клавиша и уведомления работают отдельно. Если драйвер уже загружен, ничего делать не нужно. Для DKMS в Ubuntu поле «Ayuz MOK» может оставаться пустым.",
+        "Only the LED requires the driver. If it is loaded, no action is needed. Ubuntu DKMS works independently of the Ayuz MOK status."));
+    if sb != "OFF" {
+        page.note(tr("Проверьте ключ Ubuntu", "Check the Ubuntu key"),tr(
+            "В терминале проверьте статус. Если ключ уже зарегистрирован (already enrolled), переходите к сборке драйвера. Если файла нет, создайте ключ второй командой.",
+            "Check the status in Terminal. If already enrolled, skip to the driver build. Only run the second command if the file is missing."));
+        command("sudo mokutil --test-key /var/lib/shim-signed/mok/MOK.der");
+        command("sudo update-secureboot-policy --new-key");
+        page.note(tr("Регистрация ключа", "Key enrollment"),tr(
+            "Сохраните имя и отпечаток ключа. Если запрос уже отправлен, пропустите вторую команду. Иначе задайте временный пароль MOK при её выполнении. Сфотографируйте шаги ниже и перезагрузите ноутбук.",
+            "Save the key name and fingerprint. Skip the second command if enrollment is pending. Otherwise set a temporary MOK password when prompted. Photograph the steps below and restart."));
+        command(
+            "sudo openssl x509 -inform DER -in /var/lib/shim-signed/mok/MOK.der -noout -subject -fingerprint -sha1",
+        );
+        command("sudo update-secureboot-policy --enroll-key");
+        show_steps(page, dkms_steps());
+        page.note(tr("После входа в Ubuntu", "After signing in"),tr(
+            "Повторите проверку ключа первой командой. Если меню не появилось и ключ не зарегистрирован, проверьте запрос через sudo mokutil --list-new. Продолжайте только после регистрации.",
+            "Repeat the first check. If no menu appeared and the key is not enrolled, check sudo mokutil --list-new. Continue only after enrollment."));
+    }
+    page.divider();
+    page.note(tr("Сборка драйвера", "Build the driver"),tr(
+        "Выполните команды по очереди. При ошибке остановитесь. Если отсутствуют заголовки ядра, установите их командой sudo apt install linux-headers-$(uname -r) и повторите сборку.",
+        "Run each command in order. Stop on errors. For missing headers, run sudo apt install linux-headers-$(uname -r) and retry."));
+    command("sudo /usr/bin/python3 -I -B /usr/lib/ayuz/hardware.py configure");
+    command("sudo modprobe ayuz_f10");
+    page.note(tr("Проверка", "Verify"),tr(
+        "Снова откройте «Система» → «Индикатор Fn + F10». Проверьте статус «Драйвер загружен» и нажмите Fn + F10.",
+        "Reopen System → Fn + F10 LED. Check for “Driver loaded” and press Fn + F10."));
+}
+
 fn guide_page(sb: &str, key: &str, kernel: &str, full: bool) -> Sheet {
     let delete = key == "yes";
     let add = false; // Public packages only use DKMS.
@@ -364,10 +511,9 @@ fn guide_page(sb: &str, key: &str, kernel: &str, full: bool) -> Sheet {
     list.append(&row);
     page.body.append(&list);
     if key == "no" {
-        page.note(tr("Драйвер DKMS", "DKMS driver"), tr(
-            "Для индикатора нужны заголовки вашего ядра. При включённом Secure Boot нужен доверенный ключ DKMS. Клавиша и уведомления работают отдельно.",
-            "The LED requires kernel headers and, with Secure Boot enabled, a trusted DKMS key. The shortcut and notifications work independently.",
-        ));
+        if !full {
+            dkms_guide(&page, sb);
+        }
         return page;
     }
     if full && key == "adding" {
@@ -409,22 +555,7 @@ fn guide_page(sb: &str, key: &str, kernel: &str, full: bool) -> Sheet {
         page.note(tr("Запрос уже отправлен","Request pending"),tr("Используйте временный пароль MOK, который задали в терминале. Повторно отправлять запрос не нужно.","Use the temporary MOK password set in the terminal. No further request is needed."));
     }
     page.note(tr("Сфотографируйте шаги перед перезагрузкой","Take a photo before restarting"),tr("Сохраните работу и перезагрузите компьютер. Синее меню появится до запуска Ubuntu. Выбирайте стрелками ↑ ↓ и подтверждайте клавишей Enter.","Save your work and restart. The blue menu appears before Ubuntu starts. Use ↑ ↓ to select and Enter to confirm."));
-    let steps = gtk::ListBox::new();
-    steps.set_selection_mode(gtk::SelectionMode::None);
-    steps.add_css_class("boxed-list");
-    for (index, (title, body)) in mok_steps(remove).into_iter().enumerate() {
-        let step = adw::ActionRow::builder()
-            .title(title)
-            .subtitle(body)
-            .build();
-        let number = gtk::Label::new(Some(&(index + 1).to_string()));
-        number.add_css_class("title-3");
-        number.add_css_class("accent");
-        number.set_width_chars(2);
-        step.add_prefix(&number);
-        steps.append(&step);
-    }
-    page.body.append(&steps);
+    show_steps(&page, mok_steps(remove));
     page.note(tr("Если меню не появилось","If the menu did not appear"),tr("Вернитесь в эту инструкцию и проверьте статус. Если запрос ещё ожидает подтверждения, перезагрузитесь снова. Если запрос исчез и статус не изменился, создайте его заново. Не выбирайте Reset MOK или пункты from disk.","Check the status here. If the request is pending, restart again. If it disappeared without changing the status, submit it again. Avoid Reset MOK and the from disk options."));
     page.divider();
     page.note(tr("После входа в Ubuntu","After signing in"),if remove {
@@ -434,9 +565,21 @@ fn guide_page(sb: &str, key: &str, kernel: &str, full: bool) -> Sheet {
     });
     page
 }
-async fn guide(parent: &gtk::Button, state: (String, String, String), full: bool) {
+fn guide_for_row(sb: &str, key: &str, kernel: &str, row: Option<&adw::ActionRow>) -> Sheet {
+    let page = guide_page(sb, key, kernel, row.is_none());
+    if let Some(row) = row {
+        page.buttons.prepend(&setup_button(row));
+    }
+    page
+}
+
+async fn guide(
+    parent: &gtk::Button,
+    state: (String, String, String),
+    row: Option<&adw::ActionRow>,
+) {
     let (sb, key, kernel) = state;
-    if guide_page(&sb, &key, &kernel, full).run(parent).await {
+    if guide_for_row(&sb, &key, &kernel, row).run(parent).await {
         let option = if key == "yes" { "--delete" } else { "--import" };
         if Command::new("/usr/bin/x-terminal-emulator")
             .args([
@@ -684,7 +827,7 @@ async fn uninstall(parent: &gtk::Button) {
     if full {
         let state = status().await;
         if state.1 != "no" {
-            guide(parent, state, true).await;
+            guide(parent, state, None).await;
             return;
         }
     }
@@ -833,4 +976,69 @@ fn scoped_clipboard_cleanup() {
     std::os::unix::fs::symlink(&base, &cache).unwrap();
     assert!(!clear_cache(&cache));
     fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn f10_guide_dialog() {
+    adw::init().unwrap();
+    rust_i18n::set_locale("ru");
+    let (row, guide) = action("F10", "Инструкция");
+    assert!(guide.is_ancestor(&row));
+    let removal = guide_for_row("ON", "yes", "7.0.0-48-generic", None);
+    assert_eq!(
+        removal
+            .buttons
+            .first_child()
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .label()
+            .as_deref(),
+        Some("Закрыть")
+    );
+    assert_eq!(setup_terminal().get_args().last().unwrap(), "--setup-ui");
+    for (boot, expected) in [("ON", 6), ("OFF", 0)] {
+        let page = guide_for_row(boot, "no", "7.0.0-48-generic", Some(&row));
+        let setup = page
+            .buttons
+            .first_child()
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        let close = setup
+            .next_sibling()
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        assert_eq!(setup.label().as_deref(), Some("Настроить"));
+        assert_eq!(close.label().as_deref(), Some("Закрыть"));
+        assert!(!setup.is_ancestor(&row));
+        assert_eq!(page.buttons.halign(), gtk::Align::End);
+        assert!(!page.submit.is_visible());
+        let mut rows = 0;
+        let mut commands = Vec::new();
+        let mut child = page.body.first_child();
+        while let Some(widget) = child {
+            if let Some(list) = widget.downcast_ref::<gtk::ListBox>()
+                && list.has_css_class("boxed-list")
+            {
+                if list.row_at_index(1).is_none() {
+                    child = widget.next_sibling();
+                    continue;
+                }
+                while list.row_at_index(rows).is_some() {
+                    rows += 1;
+                }
+            }
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                assert!(label.is_selectable());
+                commands.push(label.text().to_string());
+            }
+            child = widget.next_sibling();
+        }
+        assert_eq!(rows, expected);
+        assert!(commands.iter().any(|c| c.contains("--enroll-key")) == (boot == "ON"));
+        assert_eq!(commands.last().unwrap(), "sudo modprobe ayuz_f10");
+    }
 }

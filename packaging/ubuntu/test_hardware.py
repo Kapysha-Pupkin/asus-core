@@ -108,5 +108,93 @@ class Hardware(unittest.TestCase):
             self.assertEqual(self.run.call_args, call('/usr/sbin/dkms','remove',hw.DKMS,'--all'))
 
 
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        for name in ('run', 'checked_output', 'secure_boot', 'MODULE', 'Path',
+                     'UBUNTU_CERT', 'UBUNTU_KEY', 'target'):
+            setattr(self, name, self.enterContext(patch.object(hw, name)))
+        self.MODULE.exists.return_value = False
+        self.secure_boot.return_value = 'ON'
+        self.UBUNTU_CERT.read_bytes.return_value = b'test'
+        self.UBUNTU_CERT.exists.return_value = self.UBUNTU_KEY.exists.return_value = True
+        self.Path.return_value.is_symlink.return_value = False
+        self.run.return_value = True
+        self.fp = hw.prepare_key()
+        self.pending = b''
+        self.trusted = b''
+        self.signer = b'AA:12'
+        self.checked_output.side_effect = self.output
+
+    def output(self, *args):
+        return {'--list-enrolled': self.trusted, '--list-delete': b'', '--list-new': self.pending,
+                'x509': b'serial=00AA12', '-F': self.signer}[args[1]]
+
+    def test_new(self):
+        self.UBUNTU_CERT.exists.return_value = self.UBUNTU_KEY.exists.return_value = False
+        def simulate(*args):
+            if args[1] == '--import':
+                self.pending = b'[key 1]\n' + self.fp
+            return True
+        self.run.side_effect = simulate
+        self.assertTrue(hw.setup_driver())
+        self.assertEqual([x.args[1] for x in self.run.call_args_list],
+                         ['--new-key', 'add', 'install', '--import'])
+
+    def test_pending(self):
+        self.pending = b'[key 1]\n' + self.fp
+        self.assertTrue(hw.setup_driver())
+        self.assertEqual(self.run.call_count, 2)
+
+    def test_other_request(self):
+        self.pending = b'[key 1]\nSHA1 Fingerprint: other'
+        with self.assertRaises(RuntimeError):
+            hw.setup_driver()
+        self.run.assert_not_called()
+
+    def test_mismatch(self):
+        self.signer = b'00:FF'
+        with self.assertRaises(RuntimeError):
+            hw.setup_driver()
+        self.assertEqual(self.run.call_count, 2)
+
+    def test_incomplete(self):
+        self.UBUNTU_KEY.exists.return_value = False
+        with self.assertRaises(RuntimeError):
+            hw.setup_driver()
+        self.run.assert_not_called()
+
+    def test_failed_build(self):
+        self.run.side_effect = [True, False]
+        self.assertFalse(hw.setup_driver())
+        self.assertEqual(self.run.call_count, 2)
+
+    def test_no_import(self):
+        for state in ('ON', 'OFF'):
+            self.secure_boot.return_value = state
+            self.MODULE.exists.side_effect = [False, True]
+            self.trusted = self.fp
+            self.run.reset_mock()
+            self.assertTrue(hw.setup_driver())
+            self.assertEqual([x.args[1] for x in self.run.call_args_list],
+                             ['add', 'install', 'ayuz_f10'])
+
+    def test_no_tty(self):
+        with patch.object(hw.sys.stdin, 'isatty', return_value=False):
+            self.assertFalse(hw.main('setup'))
+            self.assertFalse(hw.interactive_setup())
+        self.run.assert_not_called()
+
+    def test_cancelled(self):
+        self.run.side_effect = [True, True, False]
+        with self.assertRaises(RuntimeError):
+            hw.setup_driver()
+
+    def test_already_running(self):
+        self.MODULE.exists.return_value = True
+        self.assertTrue(hw.setup_driver())
+        self.run.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

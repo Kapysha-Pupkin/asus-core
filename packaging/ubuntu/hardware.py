@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Package hooks and explicit, interactive requests for the Ayuz certificate."""
+import fcntl
 import hashlib
 import os
 from pathlib import Path
@@ -152,6 +153,99 @@ def load():
     return False
 
 
+UBUNTU_CERT = Path('/var/lib/shim-signed/mok/MOK.der')
+UBUNTU_KEY = UBUNTU_CERT.with_suffix('.priv')
+MOKUTIL = '/usr/bin/mokutil'
+
+
+def checked_output(*args):
+    return subprocess.check_output(args, timeout=15, env={'LC_ALL': 'C'}).strip()
+
+
+def pending_key(fingerprint):
+    if checked_output(MOKUTIL, '--list-delete'):
+        raise RuntimeError('Сначала завершите удаление ключа MOK при перезагрузке.')
+    pending = checked_output(MOKUTIL, '--list-new')
+    if not pending:
+        return False
+    keys = [line for line in pending.splitlines() if line.startswith(b'SHA1 Fingerprint:')]
+    if keys != [fingerprint] or pending.count(b'[key ') != 1:
+        raise RuntimeError('Уже есть другой запрос MOK. Проверьте его перед настройкой F10.')
+    return True
+
+
+def prepare_key():
+    if UBUNTU_CERT.exists() != UBUNTU_KEY.exists():
+        raise RuntimeError('Неполная пара ключей Ubuntu. Существующие файлы сохранены.')
+    if not UBUNTU_CERT.exists():
+        if checked_output(MOKUTIL, '--list-new') or checked_output(MOKUTIL, '--list-delete'):
+            raise RuntimeError('Сначала завершите предыдущий запрос MOK.')
+        if not run('/usr/sbin/update-secureboot-policy', '--new-key'):
+            raise RuntimeError('Не удалось создать ключ Ubuntu.')
+    if not UBUNTU_CERT.is_file() or not UBUNTU_KEY.is_file():
+        raise RuntimeError('Ключ Ubuntu недоступен.')
+    digest = hashlib.sha1(UBUNTU_CERT.read_bytes(), usedforsecurity=False).digest().hex(':')
+    return b'SHA1 Fingerprint: ' + digest.encode('ascii')
+
+
+def setup_driver():
+    if MODULE.exists():
+        print('Драйвер F10 уже загружен.')
+        return True
+    boot = secure_boot()
+    if boot not in ('ON', 'OFF'):
+        raise RuntimeError('Не удалось проверить Secure Boot.')
+    if not Path('/lib/modules', KERNEL, 'build/Makefile').is_file():
+        raise RuntimeError(f'Отсутствуют заголовки ядра. Установите linux-headers-{KERNEL}.')
+    fingerprint = None
+    if boot == 'ON':
+        fingerprint = prepare_key()
+        pending_key(fingerprint)
+    print('Сборка драйвера F10 для', KERNEL, flush=True)
+    if not Path('/var/lib/dkms', DKMS, 'source').is_symlink():
+        if not run('/usr/sbin/dkms', 'add', DKMS):
+            return False
+    if not run('/usr/sbin/dkms', 'install', DKMS, '-k', KERNEL):
+        return False
+    if fingerprint and fingerprint not in checked_output(MOKUTIL, '--list-enrolled').splitlines():
+        # Only ask for trust after DKMS produced a module signed by this Ubuntu key.
+        cert = checked_output('/usr/bin/openssl', 'x509', '-inform', 'DER', '-in',
+                              str(UBUNTU_CERT), '-noout', '-serial')
+        serial = cert.removeprefix(b'serial=').lower().lstrip(b'0')
+        signer = checked_output('/usr/sbin/modinfo', '-F', 'sig_key', 'ayuz_f10')
+        if not serial or signer.lower().replace(b':', b'').lstrip(b'0') != serial:
+            raise RuntimeError('Подпись модуля не соответствует ключу Ubuntu. Запрос MOK не отправлен.')
+        print('Ключ Ubuntu для подписи модулей. Сохраните отпечаток для сверки:')
+        print(fingerprint.decode(), flush=True)
+        if not pending_key(fingerprint):
+            print('Задайте временный пароль MOK и повторите его. Символы не отображаются.', flush=True)
+            if not run(MOKUTIL, '--import', str(UBUNTU_CERT)) or not pending_key(fingerprint):
+                raise RuntimeError('Запрос MOK не подтверждён. Проверьте вывод mokutil.')
+        print('Запрос готов. Перезагрузите ноутбук. Нажмите пробел → Enroll MOK → View key 0.\n'
+              'Только если отпечаток совпадает и ключ один: Esc → Continue → Yes → пароль MOK → Reboot.\n'
+              'После загрузки Ubuntu проверьте Fn + F10.')
+        return True
+    if not run('/usr/sbin/modprobe', 'ayuz_f10') or not MODULE.exists():
+        raise RuntimeError('Не удалось загрузить драйвер. Проверьте сообщения modprobe.')
+    print('Драйвер загружен. Проверьте Fn + F10.')
+    return True
+
+
+def interactive_setup():
+    if not sys.stdin.isatty() or not target():
+        return False
+    print('Ayuz · Индикатор Fn + F10\nUbuntu запросит права для сборки драйвера. '
+          'При необходимости будет предложена регистрация ключа DKMS.', flush=True)
+    ok = run('/usr/bin/sudo', '/usr/bin/python3', '-I', '-B', '/usr/lib/ayuz/hardware.py', 'setup')
+    if not ok:
+        print('Настройка не завершена. Проверьте сообщения выше.')
+    try:
+        input('Нажмите Enter, чтобы закрыть окно. ')
+    except EOFError:
+        pass
+    return ok
+
+
 def main(action):
     if action == 'remove':
         if Path('/var/lib/dkms', DKMS, 'source').is_symlink():
@@ -159,6 +253,18 @@ def main(action):
         return True
     if not target():
         return action == 'configure'
+    if action == 'setup':
+        if not sys.stdin.isatty():
+            return False
+        try:
+            with open('/run/ayuz-f10-setup.lock', 'a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return setup_driver()
+        except BlockingIOError:
+            print('Настройка уже выполняется.', file=sys.stderr)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            print('Ayuz:', exc, file=sys.stderr)
+        return False
     if action == 'load':
         return load()
     if action == 'daemon':
@@ -170,6 +276,8 @@ def main(action):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--setup-ui'] and os.geteuid() != 0:
+        raise SystemExit(0 if interactive_setup() else 1)
     if sys.argv[1:] == ['status']:
         print(secure_boot(), certificate_status(), KERNEL)
         raise SystemExit(0)
