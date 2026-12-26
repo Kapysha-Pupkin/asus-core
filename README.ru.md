@@ -33,6 +33,24 @@
 
 [Отправьте отчёт о совместимости](https://github.com/Kapysha-Pupkin/asus-core/issues/new?template=device.yml). Укажите точный код модели, версии Ubuntu, ядра и ASUS Core. Опишите, какие функции проверили и что получилось. Полезны и успешные проверки, и сообщения об ошибках. После проверки отчёта добавим результат в таблицу со ссылкой на него.
 
+## Снимки экрана
+
+| Главная | Дисплей |
+| --- | --- |
+| [![Главная](screenshots/Homepage.png)](screenshots/Homepage.png) | [![Дисплей](screenshots/Display.png)](screenshots/Display.png) |
+
+| Тачпад | Клавиатура |
+| --- | --- |
+| [![Тачпад](screenshots/Touchpad.png)](screenshots/Touchpad.png) | [![Клавиатура](screenshots/Keyboard.png)](screenshots/Keyboard.png) |
+
+| Звук | Система |
+| --- | --- |
+| [![Звук](screenshots/Audio.png)](screenshots/Audio.png) | [![Система](screenshots/System.png)](screenshots/System.png) |
+
+| Профили | Расширения GNOME |
+| --- | --- |
+| [![Профили](screenshots/Profiles.png)](screenshots/Profiles.png) | [![Расширения GNOME](screenshots/Extensions.png)](screenshots/Extensions.png) |
+
 ## Возможности
 
 - NumberPad на тачпаде с сохранением уровня подсветки. Удерживайте верхний правый значок полсекунды для включения и выключения, верхний левый для смены яркости.

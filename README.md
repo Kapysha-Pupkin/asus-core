@@ -4,6 +4,24 @@
 
 ASUS Core is an unofficial control center for ASUS laptops running Ubuntu. It combines the [Ayuz](https://github.com/Traciges/Ayuz) interface with [asusctl](https://github.com/OpenGamingCollective/asusctl) hardware controls. The project is independent of ASUS.
 
+## Screenshots
+
+| Home | Display |
+| --- | --- |
+| [![Home](screenshots/Homepage.png)](screenshots/Homepage.png) | [![Display](screenshots/Display.png)](screenshots/Display.png) |
+
+| Touchpad | Keyboard |
+| --- | --- |
+| [![Touchpad](screenshots/Touchpad.png)](screenshots/Touchpad.png) | [![Keyboard](screenshots/Keyboard.png)](screenshots/Keyboard.png) |
+
+| Audio | System |
+| --- | --- |
+| [![Audio](screenshots/Audio.png)](screenshots/Audio.png) | [![System](screenshots/System.png)](screenshots/System.png) |
+
+| Profiles | GNOME extensions |
+| --- | --- |
+| [![Profiles](screenshots/Profiles.png)](screenshots/Profiles.png) | [![GNOME extensions](screenshots/Extensions.png)](screenshots/Extensions.png) |
+
 ## Features
 
 - Use the touchpad NumberPad with a saved brightness level. Hold the top-right icon for half a second to toggle the keypad. Hold the top-left icon to change brightness.

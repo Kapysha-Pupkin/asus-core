@@ -30,29 +30,28 @@
 
   <screenshots>
     <screenshot type="default">
-      <image
-      >https://raw.githubusercontent.com/Traciges/Ayuz/refs/heads/main/screenshots/System.png</image>
-      <caption>The system overview and battery settings</caption>
+      <image>https://raw.githubusercontent.com/Kapysha-Pupkin/asus-core/master/screenshots/Homepage.png</image>
+      <caption>Laptop overview and live system readings</caption>
     </screenshot>
     <screenshot>
-      <image
-      >https://raw.githubusercontent.com/Traciges/Ayuz/refs/heads/main/screenshots/Display.png</image>
-      <caption>Display and OLED care settings</caption>
+      <image>https://raw.githubusercontent.com/Kapysha-Pupkin/asus-core/master/screenshots/Display.png</image>
+      <caption>GNOME panels, window dimming and sleep settings</caption>
     </screenshot>
     <screenshot>
-      <image
-      >https://raw.githubusercontent.com/Traciges/Ayuz/refs/heads/main/screenshots/Keyboard.png</image>
-      <caption>Keyboard backlight and gestures configuration</caption>
+      <image>https://raw.githubusercontent.com/Kapysha-Pupkin/asus-core/master/screenshots/Touchpad.png</image>
+      <caption>Touchpad and NumberPad controls</caption>
     </screenshot>
     <screenshot>
-      <image
-      >https://raw.githubusercontent.com/Traciges/Ayuz/refs/heads/main/screenshots/Audio.png</image>
-      <caption>Audio and volume mode control</caption>
+      <image>https://raw.githubusercontent.com/Kapysha-Pupkin/asus-core/master/screenshots/Keyboard.png</image>
+      <caption>Shortcuts and keyboard backlight</caption>
     </screenshot>
     <screenshot>
-      <image
-      >https://raw.githubusercontent.com/Traciges/Ayuz/refs/heads/main/screenshots/Touchpad.png</image>
-      <caption>Touchpad and gesture settings</caption>
+      <image>https://raw.githubusercontent.com/Kapysha-Pupkin/asus-core/master/screenshots/Audio.png</image>
+      <caption>Sound profiles and microphone controls</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Kapysha-Pupkin/asus-core/master/screenshots/System.png</image>
+      <caption>Battery care, performance profiles and startup options</caption>
     </screenshot>
   </screenshots>
 
