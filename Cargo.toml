@@ -1,6 +1,6 @@
 [package]
 name = "ayuz"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Kapysha-Pupkin/asus-core"
@@ -66,6 +66,7 @@ assets = [
     ["packaging/voice.conf", "usr/share/ayuz/voice.conf", "644"],
     ["packaging/zenbook-oled/metadata.json", "usr/share/gnome-shell/extensions/ayuz-oled@zenbook.local/metadata.json", "644"],
     ["packaging/zenbook-oled/extension.js", "usr/share/gnome-shell/extensions/ayuz-oled@zenbook.local/extension.js", "644"],
+    ["packaging/zenbook-oled/desktop.js", "usr/share/gnome-shell/extensions/ayuz-oled@zenbook.local/desktop.js", "644"],
     ["target/release/ayuz", "usr/bin/ayuz", "755"],
     ["packaging/de.guido.ayuz.desktop", "usr/share/applications/", "644"],
     ["packaging/ayuz-login.desktop", "usr/share/ayuz/ayuz-login.desktop", "644"],

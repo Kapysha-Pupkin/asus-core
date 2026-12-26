@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {Desktop} from "./desktop.js";
 import {SwitchMonitorPopup} from 'resource:///org/gnome/shell/ui/switchMonitor.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import Gio from 'gi://Gio';
@@ -18,6 +19,7 @@ import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 export default class AyuzOLED extends Extension {
     enable() {
+        this._desktop = new Desktop();
         this._installShortcuts();
         this._extensionWatch = Main.extensionManager.connect('extension-state-changed', (_, ext) => {
             if (ext.uuid === BRIGHTNESS)
@@ -242,6 +244,7 @@ export default class AyuzOLED extends Extension {
                 const [, bytes] = this._file.load_contents(null);
                 const options = JSON.parse(new TextDecoder().decode(bytes));
                 this._ru = options.language === 'ru';
+                this._desktop.update(options);
                 this._setMic(options.mic_quick === true);
                 this._emoji(options.zen_fn8 !== false &&
                     GLib.file_test('/usr/bin/gnome-characters', GLib.FileTest.IS_EXECUTABLE));
@@ -253,6 +256,8 @@ export default class AyuzOLED extends Extension {
     }
 
     disable() {
+        this._desktop.destroy();
+        this._desktop = null;
         Main.extensionManager.disconnect(this._extensionWatch);
         this._clearBrightness();
         Gio.bus_unwatch_name(this._appWatch);

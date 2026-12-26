@@ -1,71 +1,73 @@
 # ASUS Core for Ubuntu
 
-Unofficial ASUS laptop control center for Ubuntu, based on Ayuz and powered by asusctl.
+**English** · [Русский](README.ru.md)
 
-**ASUS Core** — неофициальный центр управления ноутбуками ASUS в Ubuntu. Проект развивает интерфейс [Ayuz](https://github.com/Traciges/Ayuz) и использует [asusctl](https://github.com/OpenGamingCollective/asusctl) для управления оборудованием. Проект не связан с компанией ASUS.
+ASUS Core is an unofficial control center for ASUS laptops running Ubuntu. It combines the [Ayuz](https://github.com/Traciges/Ayuz) interface with [asusctl](https://github.com/OpenGamingCollective/asusctl) hardware controls. The project is independent of ASUS.
 
-## На чём основан ASUS Core
+## Features
 
-- **[Ayuz](https://github.com/Traciges/Ayuz)** от Guido Philipp — основа приложения. Из него взяты интерфейс, профили настроек и поддержка NumberPad.
-- **[asusctl](https://github.com/OpenGamingCollective/asusctl)** — набор инструментов для работы с оборудованием ASUS в Linux. В пакет входят утилита `asusctl` и служба `asusd`. Через службу приложение управляет поддерживаемыми режимами производительности и лимитом заряда батареи.
-- **ASUS Core** от [Kapysha-Pupkin](https://github.com/Kapysha-Pupkin) объединяет их в одном пакете для Ubuntu. В этой версии доработаны раскладка и подсветка NumberPad для UX3405CA, добавлены интеграция с GNOME и поддержка индикатора Fn + F10.
+- Use the touchpad NumberPad with a saved brightness level. Hold the top-right icon for half a second to toggle the keypad. Hold the top-left icon to change brightness.
+- Set a battery charge limit, choose performance and sound profiles, and control the microphone.
+- Configure the GNOME top bar, Ubuntu Dock and inactive windows on the UX3405CA.
+- Optionally enable clipboard history, brightness restoration and software dimming. These extensions start disabled. Clipboard history stores copied content on disk when enabled.
 
-В меню приложений ищите **ASUS Core**. Для обновления поверх прежних версий имя пакета и команда запуска остались `ayuz`. Если сразу после обновления под значком осталось старое название, сохраните работу и перезагрузите компьютер.
+On a fresh installation, ASUS Core starts in the background and enables NumberPad support. The bundled asusd service defaults to Balanced on both AC and battery. Upgrades preserve existing preferences. **When the sound profile is None, ASUS Core closes EasyEffects while running**, including instances you start manually.
 
-## Проверенные устройства
+## Tested devices
 
-Здесь отмечаем модели, на которых запускали ASUS Core, и результаты проверок отдельных функций. Целевая система — Ubuntu 26.04, amd64, GNOME.
+The target system is Ubuntu 26.04 LTS with GNOME on amd64.
 
-| Ноутбук | Результаты |
+| Laptop | Test status |
 | --- | --- |
-| ASUS Zenbook 14 UX3405CA | Ноутбук разработчика. На нём установлен пакет и проверен запуск приложения. Для NumberPad есть отдельная раскладка. Проверка всех клавиш, индикатора F10 и выхода из сна в последней сборке ещё не завершена. |
+| ASUS Zenbook 14 UX3405CA | Developer's laptop. Package installation and application startup have been tested. This model has a dedicated NumberPad layout. Full keypad, F10 LED, resume and desktop effect checks are pending for the latest build. |
 
-### Модели без подтверждённых тестов
+### Models awaiting confirmation
 
-| Код модели | Что предусмотрено в приложении |
+| Model | Current support |
 | --- | --- |
-| UX3405MA, UM3402, B3302 | Для NumberPad предусмотрена раскладка 5×4. Совпадение зон с разметкой тачпада нужно проверить на каждой модели. |
-| Другие модели ASUS | Для обнаруженного NumberPad используется запасная сетка 4×4. Границы клавиш могут не совпадать. |
+| UX3405MA, UM3402, B3302 | A 5×4 NumberPad layout is available. Key alignment needs testing on each model. |
+| Other ASUS laptops | Detected NumberPads use a fallback 4×4 grid. Touch zones may differ from the printed symbols. |
 
-Встроенная служба asusd и драйвер индикатора F10 запускаются только на UX3405CA. На других моделях приложение может использовать уже установленную системную службу asusd.
+The bundled asusd service and F10 LED driver run only on the UX3405CA. On other models, ASUS Core can use an existing system asusd service.
 
-### Как добавить свою модель
+[Report device compatibility](https://github.com/Kapysha-Pupkin/asus-core/issues/new?template=device.yml) with your exact model, Ubuntu release, kernel, ASUS Core version and results for each feature. Both successful tests and failures help us update the table.
 
-[Отправьте отчёт о совместимости](https://github.com/Kapysha-Pupkin/asus-core/issues/new?template=device.yml). Укажите точный код модели, версии Ubuntu, ядра и ASUS Core. Опишите, какие функции проверили и что получилось. Полезны и успешные проверки, и сообщения об ошибках. После проверки отчёта добавим результат в таблицу со ссылкой на него.
+## Installation
 
-## Возможности
+Download the matching .deb and .sha256 files from [Releases](https://github.com/Kapysha-Pupkin/asus-core/releases). Quit ASUS Core or Ayuz from the system tray. Keep your previous package for rollback. For version 1.1.0, open a terminal in the folder containing both files and run
 
-- NumberPad на тачпаде с сохранением уровня подсветки. Удерживайте верхний правый значок полсекунды для включения и выключения, верхний левый для смены яркости.
-- Управление лимитом заряда, режимами производительности, микрофоном и звуковыми профилями.
-- Встроенные расширения GNOME для истории буфера обмена, восстановления яркости и затемнения. Они выключены по умолчанию. При включении истории данные сохраняются на диске.
+```bash
+sha256sum -c asus-core_1.1.0_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.0_amd64.deb
+```
 
-При первой установке ASUS Core запускается в фоне. NumberPad разрешён, а встроенная служба asusd по умолчанию выбирает сбалансированный режим и от сети, и от батареи. Существующие настройки сохраняются. Пока выбран звуковой профиль «Нет», запущенный ASUS Core закрывает EasyEffects, включая экземпляр, открытый вручную.
+Restart and look for **ASUS Core** in the application menu. The Debian package and launch command retain the name `ayuz` so this package replaces an existing Ayuz installation. To roll back, run `sudo apt install --allow-downgrades ./previous-package.deb` using the previous file's actual name.
 
-## Сборка пакета
+The optional F10 LED driver builds locally with DKMS. Secure Boot requires a trusted DKMS signing key. The microphone shortcut and on-screen notifications work independently.
 
-На Ubuntu нужны Git, Bash, Rust с поддержкой edition 2024 и let chains (для разработки использовался 1.93), Cargo, cargo-deb, GCC, pkg-config, dpkg-dev, binutils, Python 3, udev, glib-compile-schemas и библиотеки разработки для GTK 4, libadwaita, gtk4-layer-shell, D-Bus и libudev. При первой сборке нужен интернет для загрузки зависимостей Rust и указанной в packaging/ubuntu/ASUS-SOURCE версии asusctl.
+## GNOME panels and windows
 
-В корне проекта выполните без прав администратора
+On the UX3405CA, open **Display → GNOME panels and windows**. Sign out and back in after upgrading to load the updated ASUS Core Hotkeys extension. The new effects start disabled.
+
+- **Auto-hide the top bar** gives windows more room. Move the pointer to the top edge to reveal the bar over your windows. It stays visible while its menu is open.
+- **Ubuntu Dock** can stay visible, dodge windows or hide until the pointer reaches its edge. Changes apply to Ubuntu Dock system settings and persist after ASUS Core closes.
+- **Translucent top bar** shows the background behind the panel. The clock and icons remain opaque and stationary.
+- **Dim inactive windows** keeps the focused window and related dialogs bright. The overview restores normal brightness. Check window switching and video playback on your GPU.
+
+## Build from source
+
+On Ubuntu, install Git, Bash, Rust with edition 2024 and let chains support (tested with 1.93), Cargo, cargo-deb, GCC, pkg-config, dpkg-dev, binutils, Python 3, udev, glib-compile-schemas and development libraries for GTK 4, libadwaita, gtk4-layer-shell, D-Bus and libudev. The first build downloads Rust dependencies and the pinned asusctl revision.
+
+Run these commands from the repository root as a regular user. The build script runs tests and writes the package to `dist/`.
 
 ```bash
 bash build-deb.sh
 sha256sum -c dist/*.deb.sha256
 ```
 
-Сценарий запускает тесты и помещает пакет в dist. Для индикатора используется сборка DKMS на целевом компьютере. При включённом Secure Boot нужен уже доверенный ключ DKMS. Публичный сертификат из прежней сборки оставлен для отзыва доверия. Закрытых ключей в проекте нет.
+## Credits and licenses
 
-## Установка
+[Guido Philipp's Ayuz](https://github.com/Traciges/Ayuz/tree/7a7b430a987fa7e1095e225252bfcb46769e8c80) provides the interface, profiles and NumberPad support. [Kapysha-Pupkin](https://github.com/Kapysha-Pupkin) adapted the layout and backlight for the UX3405CA and added Ubuntu integration, GNOME controls and F10 LED support. ASUS Core is licensed under [GPL-3.0-or-later](LICENSE).
 
-Закройте ASUS Core или Ayuz через трей и выполните из корня проекта
+The bundled [asusctl 6.5.0](https://github.com/OpenGamingCollective/asusctl/tree/32dea9ab01b43c1c050ccd3d2354e67696b8590c) tools and asusd service handle supported performance profiles and charge limits under MPL-2.0. See [ASUS-SOURCE](packaging/ubuntu/ASUS-SOURCE) for the default configuration changes. A legacy public certificate remains for trust removal. No private signing keys are included.
 
-```bash
-sudo apt install ./dist/asus-core_1.0.0_amd64.deb
-```
-
-Перезагрузите компьютер. Пакет заменяет установленный ayuz. Перед обновлением сохраните предыдущий deb для отката через `sudo apt install --allow-downgrades ./предыдущий-пакет.deb`.
-
-## Авторы и лицензии
-
-Код ASUS Core основан на [Ayuz](https://github.com/Traciges/Ayuz/tree/7a7b430a987fa7e1095e225252bfcb46769e8c80) и распространяется под [GPL-3.0-or-later](LICENSE). Встроенные компоненты [asusctl 6.5.0](https://github.com/OpenGamingCollective/asusctl/tree/32dea9ab01b43c1c050ccd3d2354e67696b8590c) распространяются под MPL-2.0. Изменения настроек по умолчанию описаны в [ASUS-SOURCE](packaging/ubuntu/ASUS-SOURCE).
-
-Для GNOME адаптированы [Brightness Restore](https://github.com/DarkPhilosophy/brightness-restore), [GClip](https://github.com/Geomoon/gclip) и [Soft Brightness Plus](https://github.com/jkitching/soft-brightness-plus). Сведения об авторах компонентов сохранены в исходниках.
+GNOME integrations adapt [Brightness Restore](https://github.com/DarkPhilosophy/brightness-restore), [GClip](https://github.com/Geomoon/gclip) and [Soft Brightness Plus](https://github.com/jkitching/soft-brightness-plus). Individual credits remain in the source files.

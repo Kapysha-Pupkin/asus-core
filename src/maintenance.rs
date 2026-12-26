@@ -644,7 +644,7 @@ pub fn smoke() {
     }
     for (key, enabled) in [
         ("yes", true),
-        ("no", true),
+        ("no", false),
         ("?", false),
         ("removing", false),
         ("adding", false),

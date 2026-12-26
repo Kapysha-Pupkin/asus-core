@@ -424,6 +424,99 @@ fn beam_controls(audio: &adw::PreferencesPage, cycle: bool) -> relm4::Sender<Str
     tx
 }
 
+fn dock_mode(group: &adw::PreferencesGroup) {
+    let Some(schema) = gio::SettingsSchemaSource::default()
+        .and_then(|s| s.lookup("org.gnome.shell.extensions.dash-to-dock", true))
+    else {
+        return;
+    };
+    let keys = ["dock-fixed", "autohide", "intellihide", "manualhide"];
+    if !keys.iter().all(|k| schema.has_key(k)) {
+        return;
+    }
+    let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
+    settings.delay();
+    let row = adw::ComboRow::new();
+    row.set_title(&t!("dock_mode"));
+    row.set_subtitle(&t!("dock_mode_hint"));
+    let names = gtk::StringList::new(&[&t!("dock_fixed"), &t!("dock_smart"), &t!("dock_edge")]);
+    row.set_model(Some(&names));
+    let busy = Rc::new(std::cell::Cell::new(false));
+    let weak = row.downgrade();
+    let updating = busy.clone();
+    let refresh = move |s: &gio::Settings| {
+        let Some(row) = weak.upgrade() else { return };
+        updating.set(true);
+        let mode = match keys.map(|k| s.boolean(k)) {
+            [true, _, _, false] => 0,
+            [false, true, true, false] => 1,
+            [false, true, false, false] => 2,
+            _ => 3,
+        };
+        if mode == 3 && names.n_items() == 3 {
+            names.append(&t!("dock_custom"));
+        } else if mode != 3 && names.n_items() > 3 {
+            names.remove(3);
+        }
+        row.set_selected(mode);
+        row.set_sensitive(keys.iter().all(|k| s.is_writable(k)));
+        updating.set(false);
+    };
+    refresh(&settings);
+    let sync = refresh.clone();
+    settings.connect_changed(None, move |s, key| {
+        if keys.contains(&key) && !s.has_unapplied() {
+            sync(s);
+        }
+    });
+    row.connect_selected_notify(move |row| {
+        let mode = row.selected();
+        if busy.get() || mode > 2 {
+            return;
+        }
+        let values = [mode == 0, true, mode == 1, false];
+        if keys
+            .iter()
+            .zip(values)
+            .all(|(k, v)| settings.set_boolean(k, v).is_ok())
+        {
+            settings.apply();
+        } else {
+            settings.revert();
+        }
+        refresh(&settings);
+    });
+    group.add(&row);
+}
+
+fn desktop_controls(page: &adw::PreferencesPage, cfg: &AppConfig) {
+    let controls = group(&t!("desktop_group"));
+    controls.set_description(Some(&t!("desktop_hint")));
+    switch(
+        &controls,
+        &t!("hide_bar"),
+        &t!("hide_bar_hint"),
+        cfg.hide_top_bar,
+        |on| AppConfig::update(|c| c.hide_top_bar = on),
+    );
+    dock_mode(&controls);
+    switch(
+        &controls,
+        &t!("glass_bar"),
+        &t!("glass_bar_hint"),
+        cfg.transparent_top_bar,
+        |on| AppConfig::update(|c| c.transparent_top_bar = on),
+    );
+    switch(
+        &controls,
+        &t!("dim_others"),
+        &t!("dim_others_hint"),
+        cfg.dim_inactive,
+        |on| AppConfig::update(|c| c.dim_inactive = on),
+    );
+    page.add(&controls);
+}
+
 pub fn install(
     home: &gtk::Box,
     display: &adw::PreferencesPage,
@@ -485,6 +578,7 @@ pub fn install(
     screen.set_visible(crate::services::commands::is_gnome_desktop());
     display.add(&screen);
     if crate::services::commands::is_gnome_desktop() {
+        desktop_controls(display, &cfg);
         super::idle::install(display);
         super::shortcuts::display(display);
     }
@@ -649,6 +743,32 @@ mod tests {
             }
             labels
         }
+        fn find_dock(widget: &gtk::Widget) -> Option<adw::ComboRow> {
+            if let Some(row) = widget.downcast_ref::<adw::ComboRow>() {
+                return Some(row.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(w) = child {
+                if let Some(row) = find_dock(&w) {
+                    return Some(row);
+                }
+                child = w.next_sibling();
+            }
+            None
+        }
+        let dock = group("Dock");
+        dock_mode(&dock);
+        if let Some(row) = find_dock(dock.upcast_ref()) {
+            let settings = gio::Settings::new("org.gnome.shell.extensions.dash-to-dock");
+            for mode in [0, 2, 1, 0] {
+                row.set_selected(mode);
+                assert_eq!(settings.boolean("dock-fixed"), mode == 0);
+                assert!(settings.boolean("autohide"));
+                if mode != 0 {
+                    assert_eq!(settings.boolean("intellihide"), mode == 1);
+                }
+            }
+        }
         crate::maintenance::smoke();
         super::super::shortcuts::smoke();
         super::super::idle::smoke();
@@ -708,6 +828,7 @@ mod tests {
     fn old_settings_are_manual() {
         let cfg: super::AppConfig = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
         assert!(!cfg.zen_sixty);
+        assert!(!cfg.hide_top_bar && !cfg.transparent_top_bar && !cfg.dim_inactive);
         assert!(cfg.zen_saved_kelvin.is_none());
         assert!(cfg.zen_fn8);
         let disabled: super::AppConfig = serde_json::from_str(r#"{"zen_fn8":false}"#).unwrap();

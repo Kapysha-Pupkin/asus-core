@@ -265,6 +265,12 @@ pub struct AppConfig {
     pub numberpad_dim: bool,
     #[serde(default)]
     pub mic_quick: bool,
+    #[serde(default)]
+    pub hide_top_bar: bool,
+    #[serde(default)]
+    pub transparent_top_bar: bool,
+    #[serde(default)]
+    pub dim_inactive: bool,
     #[serde(default = "default_true")]
     pub fan_hotkey_enabled: bool,
 
@@ -288,6 +294,9 @@ impl Default for AppConfig {
             quiet_on_saver: false,
             numberpad_dim: false,
             mic_quick: false,
+            hide_top_bar: false,
+            transparent_top_bar: false,
+            dim_inactive: false,
             fan_hotkey_enabled: true,
             active_profile_id: String::new(),
             profiles: vec![],
