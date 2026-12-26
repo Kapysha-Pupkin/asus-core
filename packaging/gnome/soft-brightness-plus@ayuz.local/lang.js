@@ -2,8 +2,9 @@
 import GLib from 'gi://GLib';
 const russian = GLib.get_language_names().some(name => name.startsWith('ru'));
 const messages = {
+    'Overlay brightness': 'Яркость изображения',
+    '0 is darkest. 100 turns dimming off.': '0 — максимальное затемнение, 100 — без затемнения.',
     'Screen dimming': 'Затемнение экрана',
-    'No dimming at 0%.': 'При 0 % затемнения нет.',
     "Brightness up": "Яркость ↑",
     "Brightness down": "Яркость ↓",
     'Adjust dimming independently of the display backlight.': 'Регулировать затемнение отдельно от яркости экрана.',

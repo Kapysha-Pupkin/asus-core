@@ -52,10 +52,10 @@ The bundled asusd service and F10 LED driver run only on the UX3405CA. On other 
 
 ## Installation
 
-Download the matching .deb and .sha256 files from [Releases](https://github.com/Kapysha-Pupkin/asus-core/releases). Quit ASUS Core or Ayuz from the system tray. Keep your previous package for rollback. For version 1.1.0, open a terminal in the folder containing both files and run
+Download the matching .deb and .sha256 files from [Releases](https://github.com/Kapysha-Pupkin/asus-core/releases). Quit ASUS Core or Ayuz from the system tray. Keep your previous package for rollback. For version 1.1.1, open a terminal in the folder containing both files and run
 
 ```bash
-sha256sum -c asus-core_1.1.0_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.0_amd64.deb
+sha256sum -c asus-core_1.1.1_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.1_amd64.deb
 ```
 
 Restart and look for **ASUS Core** in the application menu. The Debian package and launch command retain the name `ayuz` so this package replaces an existing Ayuz installation. To roll back, run `sudo apt install --allow-downgrades ./previous-package.deb` using the previous file's actual name.
@@ -70,6 +70,10 @@ On the UX3405CA, open **Display → GNOME panels and windows**. Sign out and bac
 - **Ubuntu Dock** can stay visible, dodge windows or hide until the pointer reaches its edge. Changes apply to Ubuntu Dock system settings and persist after ASUS Core closes.
 - **Translucent top bar** shows the background behind the panel. The clock and icons remain opaque and stationary.
 - **Dim inactive windows** keeps the focused window and related dialogs bright. The overview restores normal brightness. Check window switching and video playback on your GPU.
+
+## Software dimming
+
+Open **Display → ASUS Core extensions → Software dimming**. In the extension settings, the independent brightness slider moves in steps of 1. At 0 the overlay is darkest. At 100 it disappears. The overlay does not control panel PWM.
 
 ## Build from source
 

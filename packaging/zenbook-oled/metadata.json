@@ -3,5 +3,5 @@
   "name": "ASUS Core Hotkeys",
   "description": "GNOME top bar, inactive window dimming, Zenbook Fn+F7, Fn+F8, microphone slider and localized microphone notifications for ASUS Core.",
   "shell-version": ["50"],
-  "version": 12
+  "version": 13
 }

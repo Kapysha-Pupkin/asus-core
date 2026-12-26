@@ -266,7 +266,19 @@ impl SimpleComponent for AppModel {
             AppMsg::ShowWindow => {
                 if let Some(window) = self.window.upgrade() {
                     window.set_visible(true);
+                    window.unminimize();
                     window.present();
+                    // A StatusNotifier click on Wayland carries no GTK activation token.
+                    // Ask our Shell extension to focus the existing window as well.
+                    if let Some(bus) = relm4::main_application().dbus_connection() {
+                        let _ = bus.emit_signal(
+                            None,
+                            "/de/guido/ayuz",
+                            "de.guido.ayuz.Tray",
+                            "ShowWindow",
+                            None,
+                        );
+                    }
                 }
             }
             AppMsg::QuitApp => {

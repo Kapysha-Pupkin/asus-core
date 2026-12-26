@@ -47,8 +47,10 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             // Inverted binding: when switch is ON, use-backlight is false
             this._settings.bind('use-backlight', this.enabled_control, 'active', Gio.SettingsBindFlags.INVERT_BOOLEAN);
             group.add(this.enabled_control);
-            const dim = new Adw.ActionRow({title: _('Screen dimming')});
+            const dim = new Adw.ActionRow({title: _('Overlay brightness')});
             const scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1);
+            scale.set_round_digits(0);
+            scale.set_increments(1, 1);
             scale.set_size_request(155, -1);
             scale.set_valign(Gtk.Align.CENTER);
             const value = new Gtk.Label({width_chars: 6});
@@ -58,13 +60,13 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             let syncing = false;
             const sync = () => {
                 syncing = true;
-                const max = 100 * (1 - settings.get_double('min-brightness'));
+                const min = Math.max(0.1, settings.get_double('min-brightness'));
                 const independent = !settings.get_boolean('use-backlight');
-                scale.set_range(0, max);
-                scale.set_value(100 * (1 - settings.get_double('current-brightness')));
+                const brightness = settings.get_double('current-brightness');
+                scale.set_value(min < 1 ? Math.round(100 * (brightness - min) / (1 - min)) : 100);
                 value.label = Math.round(scale.get_value()) + ' %';
-                scale.sensitive = independent && max > 0;
-                dim.subtitle = independent ? _('No dimming at 0%.') : _('Requires independent dimming control.');
+                scale.sensitive = independent && min < 1;
+                dim.subtitle = independent ? _('0 is darkest. 100 turns dimming off.') : _('Requires independent dimming control.');
                 syncing = false;
             };
             for (const key of ['min-brightness', 'current-brightness', 'use-backlight']) {
@@ -72,8 +74,10 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
                 dim.connect('destroy', () => settings.disconnect(signal));
             }
             scale.connect('value-changed', () => {
-                if (!syncing && scale.sensitive)
-                    settings.set_double('current-brightness', 1 - scale.get_value() / 100);
+                if (!syncing && scale.sensitive) {
+                    const min = Math.max(0.1, settings.get_double('min-brightness'));
+                    settings.set_double('current-brightness', min + (1 - min) * scale.get_value() / 100);
+                }
             });
             sync();
             const quick = new Adw.SwitchRow({

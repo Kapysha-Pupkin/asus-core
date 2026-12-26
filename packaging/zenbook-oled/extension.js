@@ -19,6 +19,9 @@ import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 export default class AyuzOLED extends Extension {
     enable() {
+        this._showSignal = Gio.DBus.session.signal_subscribe(
+            'de.guido.ayuz', 'de.guido.ayuz.Tray', 'ShowWindow',
+            '/de/guido/ayuz', null, Gio.DBusSignalFlags.NONE, () => this._showWindow());
         this._desktop = new Desktop();
         this._installShortcuts();
         this._extensionWatch = Main.extensionManager.connect('extension-state-changed', (_, ext) => {
@@ -32,6 +35,27 @@ export default class AyuzOLED extends Extension {
         this._monitor = this._file.monitor_file(Gio.FileMonitorFlags.NONE, null);
         this._change = this._monitor.connect('changed', () => this._queue());
         this._queue();
+    }
+
+    _showWindow() {
+        if (this._showTimer)
+            GLib.Source.remove(this._showTimer);
+        // Wait for the indicator menu to release its grab and GTK to map the window.
+        let attempts = 0;
+        this._showTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 90, () => {
+            const win = global.get_window_actors().map(actor => actor.meta_window)
+                .find(w => w?.get_window_type() === Meta.WindowType.NORMAL &&
+                    w.get_gtk_application_id() === 'de.guido.ayuz');
+            if (!Main.sessionMode.isLocked && win) {
+                if (win.minimized)
+                    win.unminimize();
+                Main.activateWindow(win, global.get_current_time());
+            } else if (!Main.sessionMode.isLocked && ++attempts < 6) {
+                return GLib.SOURCE_CONTINUE;
+            }
+            this._showTimer = 0;
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _setMic(enabled) {
@@ -256,6 +280,10 @@ export default class AyuzOLED extends Extension {
     }
 
     disable() {
+        Gio.DBus.session.signal_unsubscribe(this._showSignal);
+        if (this._showTimer)
+            GLib.Source.remove(this._showTimer);
+        this._showTimer = 0;
         this._desktop.destroy();
         this._desktop = null;
         Main.extensionManager.disconnect(this._extensionWatch);
