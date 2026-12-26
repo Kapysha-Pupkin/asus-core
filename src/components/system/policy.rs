@@ -183,14 +183,25 @@ fn source() -> Option<usize> {
         _ => None,
     }
 }
-pub async fn power_saver() -> Option<bool> {
-    let conn = dbus::system_bus_connection().await.ok()?;
-    let name = "org.freedesktop.UPower.PowerProfiles";
-    let p = zbus::Proxy::new(&conn, name, "/org/freedesktop/UPower/PowerProfiles", name)
+const POWER_BUS: &str = "org.freedesktop.UPower.PowerProfiles";
+const POWER_PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
+
+pub async fn profile_sources() -> Result<(zbus::Proxy<'static>, zbus::Proxy<'static>), String> {
+    let conn = dbus::system_bus_connection().await?;
+    let platform = zbus::Proxy::new(
+        &conn,
+        dbus::ASUSD_SERVICE,
+        "/xyz/ljones",
+        "xyz.ljones.Platform",
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    let power = zbus::Proxy::new(&conn, POWER_BUS, POWER_PATH, POWER_BUS)
         .await
-        .ok()?;
-    Some(p.get_property::<String>("ActiveProfile").await.ok()? == "power-saver")
+        .map_err(|e| e.to_string())?;
+    Ok((platform, power))
 }
+
 fn target(old: Rules, new: Rules, src: usize, previous: FanProfile) -> FanProfile {
     if old[src] != new[src] && new[src] != KEEP {
         FanProfile::from(new[src])

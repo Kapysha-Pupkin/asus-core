@@ -133,21 +133,41 @@ fn language_toast(restart: impl Fn() + 'static) -> adw::Toast {
     toast
 }
 
-pub struct AppModel {
-    start_hidden: bool,
-    window: gtk4::glib::WeakRef<adw::ApplicationWindow>,
-    toast_overlay: adw::ToastOverlay,
-    language_toast: Option<adw::Toast>,
-    _tray: ksni::Handle<tray::AyuzTray>,
-    home: Controller<HomeModel>,
+struct PageControls {
     apu_mem: Controller<ApuMemModel>,
-    battery: Controller<BatteryModel>,
-    fan: Controller<FanModel>,
     gpu: Controller<GpuModel>,
     oled_dimming: Controller<OledDimmingModel>,
     target_mode: Controller<TargetModeModel>,
     oled_care: Controller<OledCareModel>,
     color_gamut: Controller<ColorGamutModel>,
+}
+
+impl PageControls {
+    fn new(sender: &ComponentSender<AppModel>) -> Self {
+        Self {
+            apu_mem: launch_component!(ApuMemModel, sender),
+            gpu: launch_component!(GpuModel, sender),
+            oled_dimming: launch_component!(OledDimmingModel, sender),
+            target_mode: launch_component!(TargetModeModel, sender),
+            oled_care: launch_component!(OledCareModel, sender),
+            color_gamut: launch_component!(ColorGamutModel, sender),
+        }
+    }
+}
+
+pub struct AppModel {
+    controls: Option<PageControls>,
+    start_hidden: bool,
+    window: gtk4::glib::WeakRef<adw::ApplicationWindow>,
+    toast_overlay: adw::ToastOverlay,
+    language_toast: Option<adw::Toast>,
+    _tray: ksni::Handle<tray::AyuzTray>,
+    home: Option<Controller<HomeModel>>,
+    fan_hotkey_tx: tokio::sync::watch::Sender<bool>,
+    audio_page: adw::PreferencesPage,
+    night: Option<crate::components::zenbook::NightLight>,
+    battery: Controller<BatteryModel>,
+    fan: Controller<FanModel>,
     aura: Controller<AuraPageModel>,
     animatrix: Controller<AnimatrixModel>,
     fn_key: Controller<FnKeyModel>,
@@ -168,12 +188,14 @@ impl AppModel {
     /// component to overwrite its in-memory state with the values from
     /// `profile`. Grouped per page so the call sites stay readable.
     fn distribute_profile(&self, p: &crate::services::config::Profile) {
+        // Profile selection belongs to the home page.
+        let Some(controls) = &self.controls else { return };
         // Display
         self.fan.sender().emit(FanMsg::LoadProfile(FanProfile::from(p.fan_profile)));
-        self.oled_dimming.sender().emit(OledDimmingMsg::LoadProfile(p.oled_dc_dimming));
-        self.target_mode.sender().emit(TargetModeMsg::LoadProfile(p.target_mode_active));
-        self.color_gamut.sender().emit(ColorGamutMsg::LoadProfile(p.color_profile_index));
-        self.oled_care.sender().emit(OledCareMsg::LoadProfile {
+        controls.oled_dimming.sender().emit(OledDimmingMsg::LoadProfile(p.oled_dc_dimming));
+        controls.target_mode.sender().emit(TargetModeMsg::LoadProfile(p.target_mode_active));
+        controls.color_gamut.sender().emit(ColorGamutMsg::LoadProfile(p.color_profile_index));
+        controls.oled_care.sender().emit(OledCareMsg::LoadProfile {
             pixel_refresh: p.oled_care_pixel_refresh,
             panel_autohide: p.oled_care_panel_autohide,
             transparency: p.oled_care_transparency,
@@ -232,8 +254,8 @@ impl AppModel {
 
         // System
         self.battery.sender().emit(BatteryMsg::LoadProfile(p.battery_deep_sleep_active));
-        self.gpu.sender().emit(GpuMsg::LoadProfile(p.gpu_mode));
-        self.apu_mem.sender().emit(ApuMemMsg::LoadProfile(p.apu_mem));
+        controls.gpu.sender().emit(GpuMsg::LoadProfile(p.gpu_mode));
+        controls.apu_mem.sender().emit(ApuMemMsg::LoadProfile(p.apu_mem));
     }
 }
 
@@ -250,20 +272,14 @@ impl SimpleComponent for AppModel {
             set_visible: !model.start_hidden,
 
             #[wrap(Some)]
-            set_content = &model.toast_overlay.clone() -> adw::ToastOverlay {
-                #[wrap(Some)]
-                set_child = &adw::NavigationSplitView {
-                    set_sidebar: Some(&sidebar_nav_page),
-                    set_content: Some(&content_nav_page),
-                    set_collapsed: false,
-                },
-            }
+            set_content = &model.toast_overlay.clone() -> adw::ToastOverlay {}
         }
     }
 
     fn update(&mut self, message: AppMsg, sender: ComponentSender<Self>) {
         match message {
             AppMsg::ShowWindow => {
+                self.ensure_pages(&sender);
                 if let Some(window) = self.window.upgrade() {
                     window.set_visible(true);
                     window.unminimize();
@@ -368,20 +384,8 @@ impl SimpleComponent for AppModel {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         crate::components::system::fan_osd::register_mic_actions();
-        let home = HomeModel::builder()
-            .launch(())
-            .forward(sender.input_sender(), |msg| match msg {
-                HomeOutput::Error(e) => AppMsg::Error(e),
-                HomeOutput::ActivateProfile(id) => AppMsg::ActivateProfile(id),
-            });
-        let apu_mem = launch_component!(ApuMemModel, sender);
         let battery = launch_component!(BatteryModel, sender);
         let fan = launch_component!(FanModel, sender);
-        let gpu = launch_component!(GpuModel, sender);
-        let oled_dimming = launch_component!(OledDimmingModel, sender);
-        let target_mode = launch_component!(TargetModeModel, sender);
-        let oled_care = launch_component!(OledCareModel, sender);
-        let color_gamut = launch_component!(ColorGamutModel, sender);
         let aura = launch_component!(AuraPageModel, sender);
         let animatrix = launch_component!(AnimatrixModel, sender);
         let fn_key = launch_component!(FnKeyModel, sender);
@@ -461,21 +465,35 @@ impl SimpleComponent for AppModel {
 
         let toast_overlay = adw::ToastOverlay::new();
 
-        let model = AppModel {
+        // The microphone shortcuts and adaptive colour temperature also run at login.
+        if crate::services::commands::is_gnome_desktop() {
+            crate::components::shortcuts::restore_launcher();
+        }
+        let audio_page = adw::PreferencesPage::new();
+        audio_page.add(volume_widget.widget());
+        audio_page.add(sound_modes.widget());
+        let night = crate::services::numberpad::is_ux3405ca().then(|| {
+            if crate::services::commands::is_gnome_desktop() {
+                crate::components::shortcuts::ensure_hotkeys();
+            }
+            crate::components::zenbook::start_audio(&audio_page, shortcuts_rx);
+            crate::components::zenbook::NightLight::new()
+        });
+        let mut model = AppModel {
             start_hidden: init,
             window: root.downgrade(),
             toast_overlay,
             language_toast: None,
             _tray: tray_handle,
-            home,
-            apu_mem,
+            home: None,
+            // KDE display components apply saved settings at login.
+            controls: (!crate::services::commands::is_gnome_desktop())
+                .then(|| PageControls::new(&sender)),
+            fan_hotkey_tx,
+            audio_page,
+            night,
             battery,
             fan,
-            gpu,
-            oled_dimming,
-            target_mode,
-            oled_care,
-            color_gamut,
             aura,
             animatrix,
             fn_key,
@@ -489,26 +507,85 @@ impl SimpleComponent for AppModel {
             volume_widget,
         };
 
-        let home_widget = model.home.widget();
-        let apu_mem_widget = model.apu_mem.widget();
-        let battery_widget = model.battery.widget();
-        let fan_widget = model.fan.widget();
-        let gpu_widget = model.gpu.widget();
-        let oled_dimming_widget = model.oled_dimming.widget();
-        let target_mode_widget = model.target_mode.widget();
-        let oled_care_widget = model.oled_care.widget();
-        let color_gamut_widget = model.color_gamut.widget();
-        let aura_widget = model.aura.widget();
-        let animatrix_widget = model.animatrix.widget();
-        let fn_key_widget = model.fn_key.widget();
-        let gestures_widget = model.gestures.widget();
-        let numberpad_widget = model.numberpad.widget();
-        let touchpad_widget = model.touchpad.widget();
-        let typing_widget = model.typing.widget();
-        let auto_backlight_widget = model.auto_backlight.widget();
-        let backlight_idle_widget = model.backlight_idle.widget();
-        let sound_modes_widget = model.sound_modes.widget();
-        let volume_widget = model.volume_widget.widget();
+        let widgets = view_output!();
+        if !init {
+            model.ensure_pages(&sender);
+        }
+
+        root.set_hide_on_close(true);
+
+        if init {
+            // Keep the first login activation hidden, but allow later launches to present Ayuz.
+            let first = std::cell::Cell::new(true);
+            let show = sender.input_sender().clone();
+            relm4::main_application().connect_activate(move |_| {
+                if !first.replace(false) {
+                    show.emit(AppMsg::ShowWindow);
+                }
+            });
+        }
+
+        if !init && crate::services::migration::should_prompt() {
+            let migration_sender = sender.input_sender().clone();
+            let window_weak = root.downgrade();
+            gtk4::glib::spawn_future_local(async move {
+                let dialog = adw::AlertDialog::builder()
+                    .heading(t!("migration_dialog_heading").as_ref())
+                    .body(t!("migration_dialog_body").as_ref())
+                    .build();
+                dialog.add_response("no", &t!("migration_dialog_no"));
+                dialog.add_response("yes", &t!("migration_dialog_yes"));
+                dialog.set_default_response(Some("yes"));
+                dialog.set_close_response("no");
+                let response = dialog
+                    .choose_future(window_weak.upgrade().as_ref())
+                    .await;
+                if &*response == "yes" {
+                    migration_sender.emit(AppMsg::LegacyMigrationAccepted);
+                } else {
+                    migration_sender.emit(AppMsg::LegacyMigrationDeclined);
+                }
+            });
+        }
+
+        ComponentParts { model, widgets }
+    }
+}
+
+impl AppModel {
+    // All tabs are composed together once. Background controllers keep their
+    // original lifetime so opening the window never starts another input loop.
+    fn ensure_pages(&mut self, sender: &ComponentSender<Self>) {
+        if self.home.is_some() {
+            return;
+        }
+        let home = HomeModel::builder()
+            .launch(())
+            .forward(sender.input_sender(), |msg| match msg {
+                HomeOutput::Error(e) => AppMsg::Error(e),
+                HomeOutput::ActivateProfile(id) => AppMsg::ActivateProfile(id),
+            });
+        let controls = self.controls.get_or_insert_with(|| PageControls::new(sender));
+        let home_widget = home.widget();
+        let apu_mem_widget = controls.apu_mem.widget();
+        let battery_widget = self.battery.widget();
+        let fan_widget = self.fan.widget();
+        let gpu_widget = controls.gpu.widget();
+        let oled_dimming_widget = controls.oled_dimming.widget();
+        let target_mode_widget = controls.target_mode.widget();
+        let oled_care_widget = controls.oled_care.widget();
+        let color_gamut_widget = controls.color_gamut.widget();
+        let aura_widget = self.aura.widget();
+        let animatrix_widget = self.animatrix.widget();
+        let fn_key_widget = self.fn_key.widget();
+        let gestures_widget = self.gestures.widget();
+        let numberpad_widget = self.numberpad.widget();
+        let touchpad_widget = self.touchpad.widget();
+        let typing_widget = self.typing.widget();
+        let auto_backlight_widget = self.auto_backlight.widget();
+        let backlight_idle_widget = self.backlight_idle.widget();
+        let sound_modes_widget = self.sound_modes.widget();
+        let volume_widget = self.volume_widget.widget();
 
         // Content pages
 
@@ -554,7 +631,7 @@ impl SimpleComponent for AppModel {
         keyboard_page.add(backlight_idle_widget);
         keyboard_page.add(fn_key_widget);
 
-        let asus_key_hint_group = build_asus_key_hint_group(fan_hotkey_tx);
+        let asus_key_hint_group = build_asus_key_hint_group(self.fan_hotkey_tx.clone());
         keyboard_page.add(&asus_key_hint_group);
 
         let touchpad_page = adw::PreferencesPage::new();
@@ -563,32 +640,20 @@ impl SimpleComponent for AppModel {
         touchpad_page.add(gestures_widget);
         touchpad_page.add(typing_widget);
 
-        let audio_page = adw::PreferencesPage::new();
-        audio_page.add(volume_widget);
-        audio_page.add(sound_modes_widget);
-
+        let audio_page = self.audio_page.clone();
         let system_page = adw::PreferencesPage::new();
         system_page.add(battery_widget);
         system_page.add(fan_widget);
         system_page.add(gpu_widget);
         system_page.add(apu_mem_widget);
 
-        if crate::services::numberpad::is_ux3405ca() {
-            if crate::services::commands::is_gnome_desktop() {
-                crate::components::shortcuts::ensure_hotkeys();
-            }
-            crate::components::zenbook::install(
-                home_widget,
-                &display_page,
-                &keyboard_page,
-                &audio_page,
-                shortcuts_rx,
-            );
+        if let Some(night) = &self.night {
+            crate::components::zenbook::install(&display_page, &keyboard_page, night);
         }
-        let lang_group = build_language_and_autostart_group(&sender);
+        let lang_group = build_language_and_autostart_group(sender);
         system_page.add(&lang_group);
 
-        let legacy_group = build_legacy_migration_group(&sender);
+        let legacy_group = build_legacy_migration_group(sender);
         legacy_group.set_visible(crate::components::show_feature(
             crate::services::migration::legacy_dir_exists(),
         ));
@@ -808,47 +873,11 @@ impl SimpleComponent for AppModel {
 
         let sidebar_nav_page = adw::NavigationPage::new(&sidebar_toolbar, &t!("app_title"));
 
-        // Build widget tree
-
-        let widgets = view_output!();
-
-        root.set_hide_on_close(true);
-
-        if init {
-            // Keep the first login activation hidden, but allow later launches to present Ayuz.
-            let first = std::cell::Cell::new(true);
-            let win = root.downgrade();
-            relm4::main_application().connect_activate(move |_| {
-                if !first.replace(false) && let Some(window) = win.upgrade() {
-                    window.present();
-                }
-            });
-        }
-
-        if !init && crate::services::migration::should_prompt() {
-            let migration_sender = sender.input_sender().clone();
-            let window_weak = root.downgrade();
-            gtk4::glib::spawn_future_local(async move {
-                let dialog = adw::AlertDialog::builder()
-                    .heading(t!("migration_dialog_heading").as_ref())
-                    .body(t!("migration_dialog_body").as_ref())
-                    .build();
-                dialog.add_response("no", &t!("migration_dialog_no"));
-                dialog.add_response("yes", &t!("migration_dialog_yes"));
-                dialog.set_default_response(Some("yes"));
-                dialog.set_close_response("no");
-                let response = dialog
-                    .choose_future(window_weak.upgrade().as_ref())
-                    .await;
-                if &*response == "yes" {
-                    migration_sender.emit(AppMsg::LegacyMigrationAccepted);
-                } else {
-                    migration_sender.emit(AppMsg::LegacyMigrationDeclined);
-                }
-            });
-        }
-
-        ComponentParts { model, widgets }
+        let split = adw::NavigationSplitView::new();
+        split.set_sidebar(Some(&sidebar_nav_page));
+        split.set_content(Some(&content_nav_page));
+        self.toast_overlay.set_child(Some(&split));
+        self.home = Some(home);
     }
 }
 

@@ -87,10 +87,10 @@ sha256sum -c dist/*.deb.sha256
 
 ## Установка
 
-Скачайте файлы .deb и .sha256 из [релизов](https://github.com/Kapysha-Pupkin/asus-core/releases) для нужной версии. Закройте ASUS Core или Ayuz через трей. В папке с обоими файлами для версии 1.1.1 выполните
+Скачайте файлы .deb и .sha256 из [релизов](https://github.com/Kapysha-Pupkin/asus-core/releases) для нужной версии. Закройте ASUS Core или Ayuz через трей. В папке с обоими файлами для версии 1.1.2 выполните
 
 ```bash
-sha256sum -c asus-core_1.1.1_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.1_amd64.deb
+sha256sum -c asus-core_1.1.2_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.2_amd64.deb
 ```
 
 Перезагрузите компьютер. Пакет заменяет установленный ayuz. Перед обновлением сохраните предыдущий deb для отката через `sudo apt install --allow-downgrades ./предыдущий-пакет.deb`.

@@ -122,6 +122,15 @@ fn describe(value: &str) -> String {
         .unwrap_or_else(|| t!("shortcut_pick").into_owned())
 }
 
+pub fn restore_launcher() {
+    if let Some(source) = gio::SettingsSchemaSource::default()
+        && source.lookup(MEDIA, true).is_some()
+        && source.lookup(CUSTOM, true).is_some()
+    {
+        APP.restore();
+    }
+}
+
 pub fn add(group: &adw::PreferencesGroup) {
     let Some(source) = gio::SettingsSchemaSource::default() else {
         return;
@@ -129,7 +138,6 @@ pub fn add(group: &adw::PreferencesGroup) {
     if source.lookup(MEDIA, true).is_none() || source.lookup(CUSTOM, true).is_none() {
         return;
     }
-    APP.restore();
     let custom = adw::ActionRow::new();
     custom.set_title(&t!("shortcut_fn"));
     custom.set_subtitle(&t!("shortcut_help"));

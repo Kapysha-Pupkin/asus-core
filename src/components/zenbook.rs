@@ -517,91 +517,11 @@ fn desktop_controls(page: &adw::PreferencesPage, cfg: &AppConfig) {
     page.add(&controls);
 }
 
-pub fn install(
-    home: &gtk::Box,
-    display: &adw::PreferencesPage,
-    keyboard: &adw::PreferencesPage,
+pub fn start_audio(
     audio: &adw::PreferencesPage,
     shortcuts: relm4::Receiver<crate::services::fan_hotkey::Shortcut>,
 ) {
     let cfg = AppConfig::load();
-    let screen = group("GNOME · Zenbook");
-    let rate = buttons(
-        &screen,
-        &t!("zen_rate"),
-        &[("60 Hz", "60"), ("120 Hz", "120")],
-    );
-
-    setting(
-        &screen,
-        "org.gnome.settings-daemon.plugins.power",
-        "ambient-enabled",
-        &t!("zen_ambient"),
-    );
-    let color = gio::Settings::new("org.gnome.settings-daemon.plugins.color");
-    let temp = row(&screen, &t!("zen_night"));
-    temp.set_subtitle(&t!("zen_warm"));
-    let night = gtk::Switch::new();
-    night.set_valign(gtk::Align::Center);
-    night.set_tooltip_text(Some(&t!("zen_night")));
-    color.bind("night-light-enabled", &night, "active").build();
-    let spin = gtk::SpinButton::with_range(1700., 6500., 100.);
-    spin.set_valign(gtk::Align::Center);
-    spin.set_value(color.uint("night-light-temperature") as f64);
-    spin.set_sensitive(cfg.zen_saved_kelvin.is_none());
-    let settings = color.clone();
-    spin.connect_value_changed(move |s| {
-        if s.is_sensitive() {
-            let _ = settings.set_uint("night-light-temperature", s.value_as_int() as u32);
-        }
-    });
-    temp.add_suffix(&spin);
-    temp.add_suffix(&night);
-    let picker = spin.clone();
-    let settings = color.clone();
-    switch(
-        &screen,
-        &t!("zen_kelvin"),
-        &t!("zen_kelvin_hint"),
-        cfg.zen_saved_kelvin.is_some(),
-        move |on| {
-            let old = AppConfig::load().zen_saved_kelvin;
-            let saved = on.then(|| settings.uint("night-light-temperature"));
-            AppConfig::update(|c| c.zen_saved_kelvin = saved);
-            if !on && let Some(v) = old {
-                let _ = settings.set_uint("night-light-temperature", v);
-                picker.set_value(v as f64);
-            }
-            picker.set_sensitive(!on);
-        },
-    );
-    screen.set_visible(crate::services::commands::is_gnome_desktop());
-    display.add(&screen);
-    if crate::services::commands::is_gnome_desktop() {
-        desktop_controls(display, &cfg);
-        super::idle::install(display);
-        super::shortcuts::display(display);
-    }
-    let keys = group("Zenbook");
-    if Path::new("/usr/bin/gnome-characters").exists()
-        && crate::services::commands::is_gnome_desktop()
-    {
-        switch(
-            &keys,
-            &t!("zen_emoji"),
-            &t!("zen_emoji_hint"),
-            cfg.zen_fn8,
-            |on| AppConfig::update(|c| c.zen_fn8 = on),
-        );
-    }
-    let light = buttons(
-        &keys,
-        &t!("zen_keys"),
-        &[("0", "kbd0"), ("1", "kbd1"), ("2", "kbd2"), ("3", "kbd3")],
-    );
-
-    keys.set_visible(Path::new("/sys/class/leds/asus::kbd_backlight/brightness").exists());
-    keyboard.add(&keys);
     let voice = super::mic_gain::add(audio);
     let beam = beam_controls(audio, cfg.zen_beam_cycle);
     let mic = adw::SwitchRow::new();
@@ -688,36 +608,150 @@ pub fn install(
             }
         }
     });
+}
+
+// Only keep a sensor timer while both switches are enabled.
+pub struct NightLight {
+    settings: gio::Settings,
+    wake: Rc<tokio::sync::watch::Sender<()>>,
+}
+
+impl NightLight {
+    pub fn new() -> Self {
+        let settings = gio::Settings::new("org.gnome.settings-daemon.plugins.color");
+        let (wake, mut changes) = tokio::sync::watch::channel(());
+        let wake = Rc::new(wake);
+        let signal = Rc::downgrade(&wake);
+        settings.connect_changed(Some("night-light-enabled"), move |_, _| {
+            if let Some(tx) = signal.upgrade() {
+                tx.send_replace(());
+            }
+        });
+        let color = settings.clone();
+        glib::spawn_future_local(async move {
+            use futures_util::FutureExt;
+            loop {
+                changes.borrow_and_update();
+                if color.boolean("night-light-enabled")
+                    && AppConfig::load().zen_saved_kelvin.is_some()
+                {
+                    if let Ok(Some(v)) = gio::spawn_blocking(ambient_kelvin).await
+                        && matches!(changes.has_changed(), Ok(false))
+                        && color.boolean("night-light-enabled")
+                        && AppConfig::load().zen_saved_kelvin.is_some()
+                        && color.uint("night-light-temperature").abs_diff(v) >= 200
+                    {
+                        let _ = color.set_uint("night-light-temperature", v);
+                    }
+                    futures_util::select! {
+                        _ = glib::timeout_future(Duration::from_secs(32)).fuse() => (),
+                        r = changes.changed().fuse() => if r.is_err() { break; },
+                    }
+                } else if changes.changed().await.is_err() {
+                    break;
+                }
+            }
+        });
+        Self { settings, wake }
+    }
+}
+
+pub fn install(
+    display: &adw::PreferencesPage,
+    keyboard: &adw::PreferencesPage,
+    controller: &NightLight,
+) {
+    let cfg = AppConfig::load();
+    let screen = group("GNOME · Zenbook");
+    let rate = buttons(
+        &screen,
+        &t!("zen_rate"),
+        &[("60 Hz", "60"), ("120 Hz", "120")],
+    );
+
+    setting(
+        &screen,
+        "org.gnome.settings-daemon.plugins.power",
+        "ambient-enabled",
+        &t!("zen_ambient"),
+    );
+    let color = controller.settings.clone();
+    let temp = row(&screen, &t!("zen_night"));
+    temp.set_subtitle(&t!("zen_warm"));
+    let night = gtk::Switch::new();
+    night.set_valign(gtk::Align::Center);
+    night.set_tooltip_text(Some(&t!("zen_night")));
+    color.bind("night-light-enabled", &night, "active").build();
+    let spin = gtk::SpinButton::with_range(1700., 6500., 100.);
+    spin.set_valign(gtk::Align::Center);
+    spin.set_value(color.uint("night-light-temperature") as f64);
+    spin.set_sensitive(cfg.zen_saved_kelvin.is_none());
+    let settings = color.clone();
+    spin.connect_value_changed(move |s| {
+        if s.is_sensitive() {
+            let _ = settings.set_uint("night-light-temperature", s.value_as_int() as u32);
+        }
+    });
+    temp.add_suffix(&spin);
+    temp.add_suffix(&night);
+    let weak = spin.downgrade();
+    color.connect_changed(Some("night-light-temperature"), move |settings, _| {
+        if let Some(spin) = weak.upgrade()
+            && !spin.is_sensitive()
+        {
+            spin.set_value(settings.uint("night-light-temperature") as f64);
+        }
+    });
+    let wake = controller.wake.clone();
+    let picker = spin.clone();
+    let settings = color.clone();
+    switch(
+        &screen,
+        &t!("zen_kelvin"),
+        &t!("zen_kelvin_hint"),
+        cfg.zen_saved_kelvin.is_some(),
+        move |on| {
+            let old = AppConfig::load().zen_saved_kelvin;
+            let saved = on.then(|| settings.uint("night-light-temperature"));
+            AppConfig::update(|c| c.zen_saved_kelvin = saved);
+            if !on && let Some(v) = old {
+                let _ = settings.set_uint("night-light-temperature", v);
+                picker.set_value(v as f64);
+            }
+            picker.set_sensitive(!on);
+            wake.send_replace(());
+        },
+    );
+    screen.set_visible(crate::services::commands::is_gnome_desktop());
+    display.add(&screen);
+    if crate::services::commands::is_gnome_desktop() {
+        desktop_controls(display, &cfg);
+        super::idle::install(display);
+        super::shortcuts::display(display);
+    }
+    let keys = group("Zenbook");
+    if Path::new("/usr/bin/gnome-characters").exists()
+        && crate::services::commands::is_gnome_desktop()
+    {
+        switch(
+            &keys,
+            &t!("zen_emoji"),
+            &t!("zen_emoji_hint"),
+            cfg.zen_fn8,
+            |on| AppConfig::update(|c| c.zen_fn8 = on),
+        );
+    }
+    let light = buttons(
+        &keys,
+        &t!("zen_keys"),
+        &[("0", "kbd0"), ("1", "kbd1"), ("2", "kbd2"), ("3", "kbd3")],
+    );
+
+    keys.set_visible(Path::new("/sys/class/leds/asus::kbd_backlight/brightness").exists());
+    keyboard.add(&keys);
     // Re-read the hardware state when opening a settings tab.
     rate.connect_map(|r| run("rate", r));
     light.connect_map(|r| run("kbd", r));
-    let mut countdown = 0u8;
-    let weak = home.downgrade();
-    glib::spawn_future_local(async move {
-        loop {
-            let Some(h) = weak.upgrade() else { break };
-            drop(h);
-            // Night Light continues independently while the dashboard is hidden.
-            let config = AppConfig::load();
-            if config.zen_saved_kelvin.is_some() && color.boolean("night-light-enabled") {
-                if countdown == 0 {
-                    if let Ok(Some(v)) = gio::spawn_blocking(ambient_kelvin).await
-                        && AppConfig::load().zen_saved_kelvin.is_some()
-                        && color.uint("night-light-temperature").abs_diff(v) >= 200
-                        && color.set_uint("night-light-temperature", v).is_ok()
-                    {
-                        spin.set_value(v as f64);
-                    }
-                    countdown = 7;
-                } else {
-                    countdown -= 1;
-                }
-            } else {
-                countdown = 0;
-            }
-            glib::timeout_future(Duration::from_secs(4)).await;
-        }
-    });
 }
 #[cfg(test)]
 mod tests {
@@ -784,13 +818,7 @@ mod tests {
         let (monitor, _) = monitor();
         home.append(&monitor);
         let display = adw::PreferencesPage::new();
-        install(
-            &home,
-            &display,
-            &adw::PreferencesPage::new(),
-            &adw::PreferencesPage::new(),
-            relm4::channel().1,
-        );
+        install(&display, &adw::PreferencesPage::new(), &NightLight::new());
         assert!(monitor.parent().is_some());
         assert!(display.first_child().is_some());
     }

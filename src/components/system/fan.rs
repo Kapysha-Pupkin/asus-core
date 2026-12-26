@@ -154,7 +154,7 @@ impl Component for FanModel {
 
     fn init(
         _init: Self::Init,
-        _root: Self::Root,
+        root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let check_performance = gtk::CheckButton::new();
@@ -232,6 +232,15 @@ impl Component for FanModel {
             });
         }
 
+        let (mapped, mut visible) = tokio::sync::watch::channel(root.is_mapped());
+        let shown = mapped.clone();
+        root.connect_map(move |_| {
+            shown.send_replace(true);
+        });
+        root.connect_unmap(move |_| {
+            mapped.send_replace(false);
+        });
+
         sender.command(move |out, shutdown| {
             shutdown
                 .register(async move {
@@ -246,15 +255,11 @@ impl Component for FanModel {
                         .is_ok_and(|v| v.trim() == "UX3405CA")
                     {
                         out.emit(FanCommandOutput::Rules(policy::read().await.ok()));
-                        loop {
-                            if let Ok(current) = dbus::get_fan_profile().await {
-                                out.emit(FanCommandOutput::Poll(
-                                    current,
-                                    policy::power_saver().await,
-                                ));
-                            }
-                            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                        }
+                        observe_profiles(&mut visible, |profile, saver| {
+                            out.emit(FanCommandOutput::Poll(profile, saver));
+                        })
+                        .await;
+                        return;
                     }
                     match dbus::get_fan_profile().await {
                         Ok(current) if profiles_equivalent(current, saved_profile) => {
@@ -469,6 +474,98 @@ impl FanModel {
         self.check_quiet
             .set_active(profile == FanProfile::Quiet || profile == FanProfile::LowPower);
     }
+}
+
+// Keep Fn+F and the quiet-on-saver policy current even without a window.
+// Only the mapped System page needs a periodic fallback refresh.
+async fn observe_profiles(
+    visible: &mut tokio::sync::watch::Receiver<bool>,
+    mut publish: impl FnMut(FanProfile, Option<bool>),
+) {
+    use std::time::Duration;
+
+    loop {
+        if let Ok((platform, power)) = policy::profile_sources().await {
+            let mut profiles = platform
+                .receive_property_changed::<u32>("PlatformProfile")
+                .await;
+            let mut savers = power
+                .receive_property_changed::<String>("ActiveProfile")
+                .await;
+            loop {
+                visible.borrow_and_update();
+                if let Ok(current) = dbus::get_fan_profile().await {
+                    let saver = power
+                        .get_property::<String>("ActiveProfile")
+                        .await
+                        .ok()
+                        .map(|name| name == "power-saver");
+                    publish(current, saver);
+                }
+                if !wait_for_refresh(visible, &mut profiles, &mut savers).await {
+                    break;
+                }
+            }
+        }
+        // Reconnect after bus errors without spinning.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+async fn wait_for_refresh(
+    visible: &mut tokio::sync::watch::Receiver<bool>,
+    profiles: &mut (impl futures_util::Stream + Unpin),
+    savers: &mut (impl futures_util::Stream + Unpin),
+) -> bool {
+    use futures_util::StreamExt;
+    loop {
+        let shown = *visible.borrow();
+        tokio::select! {
+            event = visible.changed() => {
+                if event.is_err() { return false; }
+                if *visible.borrow() { return true; }
+            }
+            _ = tokio::time::sleep(std::time::Duration::from_secs(2)), if shown => return true,
+            event = profiles.next() => return event.is_some(),
+            event = savers.next() => return event.is_some(),
+        }
+    }
+}
+
+#[tokio::test]
+async fn hidden_profile_waits_for_events() {
+    use futures_util::stream::{iter, pending};
+    use tokio::time::{Duration, timeout};
+    let (tx, mut rx) = tokio::sync::watch::channel(false);
+    let mut silent = pending::<()>();
+    let mut idle = pending::<()>();
+    assert!(
+        timeout(
+            Duration::from_millis(2200),
+            wait_for_refresh(&mut rx, &mut silent, &mut idle)
+        )
+        .await
+        .is_err()
+    );
+    assert!(wait_for_refresh(&mut rx, &mut silent, &mut iter([()])).await);
+    assert!(wait_for_refresh(&mut rx, &mut iter([()]), &mut idle).await);
+    tx.send_replace(true);
+    assert!(
+        timeout(
+            Duration::from_millis(200),
+            wait_for_refresh(&mut rx, &mut silent, &mut idle)
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        timeout(
+            Duration::from_secs(3),
+            wait_for_refresh(&mut rx, &mut silent, &mut idle)
+        )
+        .await
+        .unwrap()
+    );
 }
 
 // Ignore initial state, unreadable samples and repeated UPower notifications.

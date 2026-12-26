@@ -43,7 +43,8 @@ impl Tray for AyuzTray {
                 let Ok(img) = image::load_from_memory(png_bytes) else {
                     return vec![];
                 };
-                let img = img.into_rgba8();
+                // Bound both the cached icon and each ARGB copy sent to the tray.
+                let img = img.thumbnail(128, 128).into_rgba8();
                 let (width, height) = img.dimensions();
                 let data: Vec<u8> = img
                     .pixels()
@@ -83,4 +84,15 @@ impl Tray for AyuzTray {
             }),
         ]
     }
+}
+
+#[test]
+fn compact_tray_icon() {
+    let tray = AyuzTray {
+        app_sender: relm4::channel().0,
+    };
+    let icons = tray.icon_pixmap();
+    assert_eq!(icons.len(), 1);
+    assert_eq!((icons[0].width, icons[0].height), (128, 128));
+    assert_eq!(icons[0].data.len(), 128 * 128 * 4);
 }

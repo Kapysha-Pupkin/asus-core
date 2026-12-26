@@ -52,10 +52,10 @@ The bundled asusd service and F10 LED driver run only on the UX3405CA. On other 
 
 ## Installation
 
-Download the matching .deb and .sha256 files from [Releases](https://github.com/Kapysha-Pupkin/asus-core/releases). Quit ASUS Core or Ayuz from the system tray. Keep your previous package for rollback. For version 1.1.1, open a terminal in the folder containing both files and run
+Download the matching .deb and .sha256 files from [Releases](https://github.com/Kapysha-Pupkin/asus-core/releases). Quit ASUS Core or Ayuz from the system tray. Keep your previous package for rollback. For version 1.1.2, open a terminal in the folder containing both files and run
 
 ```bash
-sha256sum -c asus-core_1.1.1_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.1_amd64.deb
+sha256sum -c asus-core_1.1.2_amd64.deb.sha256 && sudo apt install ./asus-core_1.1.2_amd64.deb
 ```
 
 Restart and look for **ASUS Core** in the application menu. The Debian package and launch command retain the name `ayuz` so this package replaces an existing Ayuz installation. To roll back, run `sudo apt install --allow-downgrades ./previous-package.deb` using the previous file's actual name.
